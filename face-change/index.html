@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>얼굴 변화 감지</title>
-<meta name="claude:search" content="카메라나 영상 속 얼굴을 추적해 깜빡임, 시선, 눈썹, 입술 등 26가지 표정 변화가 나타나는 순간 알려 주고, 얼굴 점 5,000개로 이마·눈·코·입·볼·턱이 평소와 달라진 정도를 퍼센트로 보여 주는 한국어 앱. 평소 표정을 먼저 재고, 질문별로 변화를 기록해 결과를 보여 준다. 거짓말 판정기가 아니라 표정 변화 알리미. 파란 화면에 흰 점으로 그린 얼굴 그림.">
+<meta name="claude:search" content="카메라나 영상 속 얼굴을 추적해 깜빡임, 시선, 눈썹, 입술 등 26가지 표정 변화가 나타나는 순간 알려 주고, 얼굴 점 5,000개로 이마·눈·코·입·볼·턱이 평소와 달라진 정도를 퍼센트로 보여 주는 한국어 앱. 평소 표정을 먼저 재고, 질문별로 변화를 기록해 결과를 보여 준다. 거짓말 탐지 모드는 한 사람의 진실·거짓 대답 표정을 배워 새 대답이 어느 쪽과 비슷한지 보여 주고 적중률을 함께 잰다. 파란 화면에 흰 점으로 그린 얼굴 그림.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#10131a);--ink:light-dark(#12161f,#f1f4fa);--sub:light-dark(#566072,#a3adbf);--soft:light-dark(#eef2fa,#1c212c);--blue:#1f57ff;--link:light-dark(#1f57ff,#8caaff);--hot:#ff4b2b}
@@ -47,10 +47,11 @@ h1,h2,h3,p{margin:0}h1{font-size:34px;line-height:1.12;font-weight:800;letter-sp
   <div class="pop" aria-hidden="true"><i></i>눈썹을 올렸어요</div></div>
  <section class="panel">
   <h1>얼굴 변화 감지</h1>
-  <p class="sub">얼굴 점 5,000개로 부위마다 평소와 얼마나 달라졌는지 %로 보여줘요. 긴장이나 집중 때문일 수도 있어서 거짓말 확률은 아니에요.</p>
+  <p class="sub">얼굴 점 5,000개로 부위마다 평소와 얼마나 달라졌는지 %로 보여줘요. 거짓말 탐지는 먼저 그 사람의 진실과 거짓말 표정을 배운 뒤 비교해요.</p>
   <div id="msg" role="alert" hidden></div>
   <div class="seg" role="group" aria-label="찍을 얼굴"><button id="fUser" aria-pressed="true">내 얼굴</button><button id="fEnv" aria-pressed="false">상대 얼굴</button></div>
-  <button class="pri" id="go">카메라로 시작</button>
+  <button class="pri" id="lieGo">거짓말 탐지 시작</button>
+  <button id="go">표정 변화만 보기</button>
   <div class="two"><label class="btn" for="rec">영상 찍기</label><label class="btn" for="pick">영상 고르기</label></div>
   <input class="vh" type="file" id="rec" accept="video/*" capture="user"><input class="vh" type="file" id="pick" accept="video/*">
   <p class="sub">상대를 찍을 땐 먼저 허락을 받아요. 영상은 이 기기 안에서만 분석하고 저장하지 않아요.</p>
@@ -88,12 +89,24 @@ h1,h2,h3,p{margin:0}h1{font-size:34px;line-height:1.12;font-weight:800;letter-sp
  <div class="top"><div id="stat" role="status">준비 중</div><button id="flip">카메라 전환</button><button id="end">끝내기</button></div>
  <div id="alert" role="status" aria-live="assertive"><b></b><span></span></div>
  <div id="cal"><b id="calT">얼굴 인식 준비 중</b><p id="calP">처음 한 번만 조금 걸려요.</p><div class="bar"><i id="calB"></i></div></div>
+<style>
+#lie{position:absolute;left:0;right:0;bottom:0;padding:80px 16px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000d 32%);display:grid;gap:12px}
+#lie .k{font-size:15px;font-weight:700;color:#d3dae7}#lie h2{font-size:27px;line-height:1.25}#lie p{font-size:16px}
+#lK{display:inline-block;font-size:19px;font-weight:800;border-radius:12px;padding:6px 14px;justify-self:start;background:#fff;color:#12161f}#lK.L{background:var(--hot);color:#1c0500}
+#run #lB{background:#fff;color:#12161f;min-height:56px;font-size:18px}
+.vs{display:grid;gap:6px}.vs div:first-child{display:flex;justify-content:space-between;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
+.vs u{display:block;height:14px;border-radius:9px;background:#fff;overflow:hidden}.vs i{display:block;height:100%;background:var(--hot);margin-left:auto}
+#lA{display:grid;grid-template-columns:1fr 1fr;gap:8px}#run #lA button{min-height:52px;background:#ffffff2b}
+</style>
+ <div id="lie" hidden><div class="k" id="lS"></div><strong id="lK"></strong><h2 id="lQ" aria-live="polite"></h2><p id="lP"></p>
+  <div class="vs" id="lV" hidden><div><span id="lT"></span><span id="lL"></span></div><u><i id="lF"></i></u></div>
+  <div class="bar" id="lR" hidden style="width:100%"><i></i></div><button id="lB"></button><div id="lA" hidden><button id="aT">사실은 진실</button><button id="aL">사실은 거짓말</button></div></div>
  <div id="live" hidden><div class="tot"><b id="pct">0%</b><span>평소와 다른 정도</span></div><div id="parts"></div><ul id="log"></ul><div class="ctl"><button id="nextQ">다음 질문</button><button id="snd" aria-pressed="true">소리 켬</button></div><p class="note">%는 표정이 달라진 정도예요. 거짓말 확률이 아니에요.</p></div>
 </section>
 
 <style>
 #res{padding:calc(24px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom));max-width:720px;margin:auto;display:grid;gap:26px}
-.sum{display:flex;align-items:end;gap:14px}.sum b{font-size:72px;line-height:.9;font-weight:800;color:var(--link);font-variant-numeric:tabular-nums}
+.sum{display:flex;align-items:end;gap:14px}.sum b{flex:none;font-size:72px;line-height:.9;font-weight:800;color:var(--link);font-variant-numeric:tabular-nums}
 .q{display:grid;gap:6px;padding-block:10px}.q div:first-child{display:flex;justify-content:space-between;gap:10px;font-weight:700}
 .tl{position:relative;height:34px;border-radius:10px;background:var(--soft);overflow:hidden}.tl svg{position:absolute;inset:0;width:100%;height:100%}.tl{height:64px!important}.tl i{position:absolute;top:0;bottom:0;width:4px;background:var(--hot);border-radius:2px}
 details{border-bottom:1px solid var(--soft)}summary{min-height:52px;display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:700;list-style:none}summary::-webkit-details-marker{display:none}summary span:first-child{flex:1}
@@ -103,6 +116,11 @@ dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:620px;max-heig
 .sheet{padding:20px 20px calc(24px + env(safe-area-inset-bottom));display:grid;gap:16px}.hd{display:flex;justify-content:space-between;align-items:center;gap:10px}.hd button{min-height:44px}
 .seg.t{grid-template-columns:repeat(3,1fr)}
 </style>
+<section id="lres" hidden><style>#lres{padding:calc(24px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom));max-width:720px;margin:auto;display:grid;gap:26px}.rw{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--soft);font-weight:600}.rw span:last-child{color:var(--sub);text-align:right}</style>
+ <h1>거짓말 탐지 결과</h1><div class="sum"><b id="gN"></b><div><strong id="gT"></strong><p class="sub" id="gS"></p></div></div>
+ <div><h2>새 질문 판정</h2><div id="gL"></div></div><div><h2>거짓말할 때 가장 달랐던 것</h2><div id="gF"></div></div>
+ <div class="tip"><h2>이 결과로 사람을 의심하지 마세요</h2><p>연습으로 한 거짓말과 진짜 거짓말은 표정이 다를 수 있고, 긴장만 해도 거짓말 쪽으로 나올 수 있어요. 중요한 일은 확인할 수 있는 사실로 판단하세요.</p></div>
+ <button class="pri" id="again2">처음으로</button></section>
 <section id="res" hidden>
  <h1>결과</h1>
  <div class="sum"><b id="rN">0%</b><div><strong>평소와 가장 많이 달라진 순간</strong><p class="sub" id="rS"></p></div></div>
@@ -248,30 +266,30 @@ class Detector{
 
 // ── 화면 ──
 const vid=$('vid'),cv=$('cv'),cx=cv.getContext('2d'),run=$('run'),px=document.createElement('canvas').getContext('2d',{willReadFrequently:true});px.canvas.width=48;px.canvas.height=16;
-let det,stream,url,raf=0,isFile,events=[],qs=[],startT=0,endT=0,glow={},lastTs=0,lastV=-1,noFace=0,colorT=0,busy=0,ac,wake,sess=0,hist=[],uiT=0;
+let lie=null,det,stream,url,raf=0,isFile,events=[],qs=[],startT=0,endT=0,glow={},lastTs=0,lastV=-1,noFace=0,colorT=0,busy=0,ac,wake,sess=0,hist=[],uiT=0;
 const AREA={eye:[3,4],brow:[1,2,0],lip:[9,10],nose:[5,6],cheek:[7,8],oval:null};
 const fmt=ms=>{const s=Math.max(0,Math.floor(ms/1e3));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-const show=id=>{for(const x of['home','run','res'])$(x).hidden=x!==id;if(id!=='run')scrollTo(0,0)};
+const show=id=>{for(const x of['home','run','res','lres'])$(x).hidden=x!==id;if(id!=='run')scrollTo(0,0)};
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 function beep(){if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.frequency.setValueAtTime(880,n);o.frequency.setValueAtTime(1320,n+.08);g.gain.setValueAtTime(.18,n);g.gain.exponentialRampToValueAtTime(.001,n+.22);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+.24)}
 let aT,fT;
-function fire(id,t){const s=by[id],ar=AREA[s.part],pct=Math.round(id==='freeze'?100-det.all:Math.max(...(ZONES.find(z=>z[0]===id)?.[3]||ar).map(i=>det.pct[i]),50));events.push({id,t:t-startT,q:qs.length-1,pct});glow[s.part]=performance.now()+1300;
+function fire(id,t){if(lie)return;const s=by[id],ar=AREA[s.part],pct=Math.round(id==='freeze'?100-det.all:Math.max(...(ZONES.find(z=>z[0]===id)?.[3]||ar).map(i=>det.pct[i]),50));events.push({id,t:t-startT,q:qs.length-1,pct});glow[s.part]=performance.now()+1300;
  const a=$('alert');a.children[0].textContent=s.say+' '+pct+'%';a.children[1].textContent=s.why;a.classList.add('show');clearTimeout(aT);aT=setTimeout(()=>a.classList.remove('show'),2600);
  run.classList.add('flash');clearTimeout(fT);fT=setTimeout(()=>run.classList.remove('flash'),350);
  beep();try{navigator.vibrate?.(120)}catch{}
  $('log').innerHTML=events.slice(-1).map(e=>`<li><time>${fmt(e.t)}</time>${by[e.id].name} ${e.pct}%</li>`).join('')}
 function unlock(){try{ac??=new(window.AudioContext||webkitAudioContext)();ac.resume()}catch{}}
-function begin(){sess++;show('run');events=[];qs=[];glow={};det=null;lastV=-1;noFace=0;run.className='';$('log').innerHTML='';$('live').hidden=true;$('cal').hidden=false;$('alert').className='';$('calT').textContent='얼굴 인식 준비 중';$('calP').textContent='처음 한 번만 조금 걸려요.';$('calB').style.width='0';$('stat').textContent='준비 중';return sess}
+function begin(){sess++;show('run');events=[];qs=[];glow={};det=null;lastV=-1;noFace=0;run.className='';$('log').innerHTML='';$('live').hidden=true;$('lie').hidden=true;$('cal').hidden=false;$('alert').className='';$('calT').textContent='얼굴 인식 준비 중';$('calP').textContent='처음 한 번만 조금 걸려요.';$('calB').style.width='0';$('stat').textContent='준비 중';return sess}
 async function openCam(){stream?.getTracks().forEach(t=>t.stop());stream=null;const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}}});stream=s;vid.srcObject=s;await vid.play();run.classList.toggle('mir',facing==='user')}
-async function startCam(){unlock();say('');
+async function startCam(mode){lie=mode==='lie'?newLie():null;unlock();say('');
  if(!navigator.mediaDevices?.getUserMedia)return camErr({name:'NotAllowedError'});
- const me=begin();isFile=false;$('flip').hidden=false;
+ const me=begin();isFile=false;$('flip').hidden=!!lie;
  try{await openCam()}catch(e){if(me===sess){stop();show('home');camErr(e)}return}
  if(me!==sess){stop();return}
  try{wake=await navigator.wakeLock?.request('screen')}catch{}
  await go(me,12000)}
-function camErr(e){say(e.name==='NotFoundError'?'카메라를 찾지 못했어요. 아래에서 영상을 골라 분석해 보세요.':e.name==='NotReadableError'?'다른 앱이 카메라를 쓰고 있어요. 그 앱을 닫고 다시 눌러 주세요.':'여기서는 카메라가 열리지 않아요. Claude 앱 안이라면 사파리나 크롬에서 이 페이지를 열어 주세요. 지금 바로 하려면 아래 ‘영상 찍기’를 누르세요.')}
-async function startFile(f){if(!f)return;unlock();say('');const me=begin();isFile=true;run.classList.add('file');$('flip').hidden=true;
+function camErr(e){say(e.name==='NotFoundError'?'카메라를 찾지 못했어요. 아래에서 영상을 골라 분석해 보세요.':e.name==='NotReadableError'?'다른 앱이 카메라를 쓰고 있어요. 그 앱을 닫고 다시 눌러 주세요.':'여기서는 카메라가 열리지 않아요. Claude 앱 안이라면 사파리나 크롬에서 이 페이지를 열어 주세요. 지금 바로 하려면 아래 ‘영상 찍기’를 누르세요.'+(lie?' 거짓말 탐지는 실시간 카메라에서만 돼요.':''))}
+async function startFile(f){if(!f)return;lie=null;unlock();say('');const me=begin();isFile=true;run.classList.add('file');$('flip').hidden=true;
  vid.srcObject=null;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);vid.src=url;vid.load();
  try{await new Promise((r,j)=>{vid.onloadeddata=r;vid.onerror=j;setTimeout(j,15000)})}catch{if(me===sess){stop();show('home');say('이 영상은 열 수 없어요. 다른 영상을 골라 주세요.')}return}
  const d=isFinite(vid.duration)?vid.duration*1e3:30000;if(d<5000){stop();show('home');return say('영상이 너무 짧아요. 10초보다 긴 영상을 골라 주세요.')}
@@ -289,9 +307,9 @@ function loop(){raf=requestAnimationFrame(loop);if(!det||vid.readyState<2||vid.c
  noFace=0;run.classList.remove('lost');
  const b={};for(const c of r.faceBlendshapes[0].categories)b[c.categoryName]=c.score;
  let col=null;if(t-colorT>200||t<colorT){colorT=t;col=color(p)}
- const was=det.ready;const G=normal(p,vid.videoWidth,vid.videoHeight);det.step(t,b,p,col,G);if(det.ready){if(!was){hist=[]}hist.push([t,det.all]);if(now-uiT>100){uiT=now;meters()}}
+ const was=det.ready;const G=normal(p,vid.videoWidth,vid.videoHeight);det.step(t,b,p,col,G);if(det.ready&&lie)lieStep(t);if(det.ready){if(!was){hist=[]}hist.push([t,det.all]);if(now-uiT>100){uiT=now;meters()}}
  if(!det.ready){$('stat').textContent='평소 표정 재는 중';$('calB').style.width=Math.min(100,det.seen/det.calMs*100)+'%'}
- else{if(!was){startT=t;qs=[{t:0}];run.classList.add('on');$('cal').hidden=true;$('live').hidden=false;$('nextQ').textContent='질문 1 진행 중 · 다음 질문'}endT=t;$('stat').textContent=`감지 중 ${fmt(t-startT)}`}}
+ else{if(!was){startT=t;qs=[{t:0}];run.classList.add('on');$('cal').hidden=true;$(lie?'lie':'live').hidden=false;if(lie)ask();$('nextQ').textContent='질문 1 진행 중 · 다음 질문'}endT=t;$('stat').textContent=`감지 중 ${fmt(t-startT)}`}}
 function meters(){$('pct').textContent=Math.round(det.all)+'%';const c=$('parts').children;for(let i=0;i<12;i++){const v=Math.round(det.pct[i]);c[i].children[1].textContent=v+'%';c[i].children[2].firstChild.style.transform=`scaleX(${v/100})`;c[i].classList.toggle('hot',v>=50)}}
 function color(p){const W=vid.videoWidth,H=vid.videoHeight,s=Math.abs(p[454].x-p[234].x)*W*.09;if(s<3)return null;
  [[50],[280],[151]].forEach(([i],k)=>px.drawImage(vid,p[i].x*W-s,p[i].y*H-s,s*2,s*2,k*16,0,16,16));
@@ -312,12 +330,45 @@ function cloud(X,Y,heat){bn.fill(0);for(let i=0;i<478;i++){SX[i]=X(i);SY[i]=Y(i)
 function stop(){sess++;cancelAnimationFrame(raf);det=null;vid.onended=null;vid.pause();stream?.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null;try{wake?.release()}catch{}wake=null}
 const cut=(a,z)=>hist.filter(h=>h[0]>=a&&h[0]<=z),st=(a,z)=>{const v=cut(a,z).map(h=>h[1]);return v.length?[Math.round(v.reduce((x,y)=>x+y)/v.length),Math.round(Math.max(...v))]:[0,0]};
 function curve(a,l){const v=cut(a,a+l);if(!v.length)return'';const N=120,b=Array(N).fill(null);for(const[t,x]of v){const k=Math.min(N-1,Math.floor((t-a)/l*N));b[k]=Math.max(b[k]??0,x)}let c=0;return`<svg viewBox="0 0 ${N} 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100${b.map((x,i)=>`L${i} ${(100-(c=x??c)).toFixed(0)}`).join('')}L${N} ${(100-c).toFixed(0)}L${N} 100Z" fill="#1f57ff" opacity=".55"/></svg>`}
-function finish(){const ok=det?.ready;stop();if(!ok){show('home');say(isFile?'영상에서 얼굴을 충분히 찾지 못했어요. 얼굴이 크게 나온 영상을 골라 주세요.':'');return}
+function finish(){if(lie&&det?.ready){stop();return lieEnd()}const ok=det?.ready;stop();if(!ok){show('home');say(isFile?'영상에서 얼굴을 충분히 찾지 못했어요. 얼굴이 크게 나온 영상을 골라 주세요.':'');return}
  const T=Math.max(1,endT-startT);$('rN').textContent=st(startT,endT)[1]+'%';$('rS').textContent=`${fmt(T)} 동안 알림 ${events.length}번, 질문 ${qs.length}개`;
  $('rQ').innerHTML=qs.map((q,i)=>{const e=events.filter(x=>x.q===i),a=q.t,z=qs[i+1]?.t??T,l=Math.max(1,z-a);return`<div class="q"><div><span>질문 ${i+1}</span><span class="sub">${fmt(l)} · ${e.length}번 · 평균 ${st(a+startT,z+startT)[0]}% · 최고 ${st(a+startT,z+startT)[1]}%</span></div><div class="tl">${curve(a+startT,l)}${e.map(x=>`<i style="left:${Math.min(98,(x.t-a)/l*100)}%" title="${by[x.id].name}"></i>`).join('')}</div></div>`}).join('');
  const c={};events.forEach(e=>c[e.id]=(c[e.id]||0)+1);$('rL').innerHTML=Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([k,n])=>row(by[k],n)).join('')||'<p class="sub">평소와 다른 변화가 잡히지 않았어요.</p>';show('res')}
 
-$('go').onclick=startCam;$('end').onclick=finish;$('again').onclick=()=>show('home');
+// ── 거짓말 탐지: 한 사람의 진실·거짓 대답을 배워 새 대답이 어느 쪽에 가까운지 비교 ──
+const QS=['오늘 아침에 뭐 먹었어요?','어제저녁에 뭐 했어요?','가장 좋아하는 음식은 뭐예요?','지난 주말에 어디 갔어요?','가장 최근에 본 영상은 뭐예요?','어젯밤 몇 시에 잤어요?','가장 싫어하는 음식은 뭐예요?','최근에 산 물건은 뭐예요?','자주 듣는 노래는 뭐예요?','방에 있는 가장 큰 물건은 뭐예요?','가 보고 싶은 나라는 어디예요?','오늘 여기까지 어떻게 왔어요?','어릴 때 좋아한 만화는 뭐예요?','마지막으로 연락한 사람은 누구예요?'];
+const FN=[...PART.map(n=>n+' 변화'),'눈 깜빡임','시선 벗어남','눈썹 올림','미간 찌푸림','미소','입술 다묾','입 벌림','고개 방향'],FLOOR=[...PART.map(()=>.05),.12,.06,.04,.04,.05,.04,.04,.02],ANS=6000;
+const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const newLie=()=>({plan:mix([0,0,0,0,0,1,1,1,1,1]),qs:mix([...QS]),data:[],tests:[],rec:null,k:0});
+// 특징별 평균·편차로 맞춘 뒤 두 묶음 중심까지의 거리로 비교. 반환값 0~1, 클수록 거짓말 쪽
+function near(data,x){const c=[0,1].map(y=>data.filter(d=>d.y===y));if(!c[0].length||!c[1].length)return .5;let a=0,b=0;
+ for(let j=0;j<x.length;j++){const m=c.map(g=>g.reduce((s,d)=>s+d.x[j],0)/g.length);let v=0;c.forEach((g,y)=>g.forEach(d=>v+=(d.x[j]-m[y])**2));const sd=Math.hypot(Math.sqrt(v/Math.max(1,data.length-2)),FLOOR[j]),q=u=>Math.min(3,Math.abs(x[j]-u)/sd)**2;a+=q(m[0]);b+=q(m[1])}
+ return a+b?a/(a+b):.5}
+// 하나씩 빼고 맞혀 본 적중 수와, 찍어서 그만큼 맞힐 확률
+function check(data){const ok=data.filter((d,i)=>(near(data.filter((_,k)=>k!==i),d.x)>.5?1:0)===d.y).length,n=data.length;let c=1,p=0;for(let k=0;k<=n;k++){if(k>=ok)p+=c/2**n;c=c*(n-k)/(k+1)}return{ok,n,good:n>=8&&p<.06}}
+function ask(){const L=lie,n=L.data.length,N=L.plan.length;L.rec=null;$('lV').hidden=$('lA').hidden=$('lR').hidden=true;$('lB').hidden=false;$('lK').hidden=n>=N;$('lP').hidden=false;
+ if(!L.trained&&n<N){const y=L.plan[n];$('lS').textContent=`표정 배우기 ${n+1}/${N} (${Math.round(n/N*100)}%)`;$('lK').hidden=false;$('lK').textContent=y?'거짓말로 답하기':'사실대로 답하기';$('lK').className=y?'L':'';$('lQ').textContent=L.qs[n%L.qs.length];$('lP').textContent=y?'그럴듯하게 지어내서 6초 동안 말하세요.':'있는 그대로 6초 동안 말하세요.';$('lB').textContent='답변 시작';return}
+ if(!L.trained){L.trained=true;const c=check(L.data);$('lS').textContent='표정 배우기 끝 (100%)';$('lK').hidden=true;$('lQ').textContent=c.good?`이 사람은 구분이 되는 편이에요. 연습 ${c.n}개 중 ${c.ok}개를 맞혔어요.`:`이 사람은 표정으로 구분이 잘 안 돼요. 연습 ${c.n}개 중 ${c.ok}개만 맞혔어요.`;$('lP').textContent=c.good?'이제 궁금한 걸 물어보세요.':'새 질문은 해볼 수 있지만, 판정은 보류로 나와요.';$('lB').textContent='새 질문 하기';L.wait=1;return}
+ L.wait=0;$('lS').textContent=`새 질문 ${L.tests.length+1}`;$('lK').hidden=true;$('lQ').textContent='궁금한 걸 물어보세요';$('lP').textContent='대답을 시작할 때 버튼을 누르면 6초 동안 재요.';$('lB').textContent='답변 시작'}
+$('lB').onclick=()=>{const L=lie;if(!L||!det?.ready)return;if(L.wait||L.shown){L.wait=0;L.shown=0;return ask()}if(L.rec)return;L.rec={w:performance.now(),d:0,s:new Float64Array(FN.length),b:0,lt:null};$('lB').hidden=true;$('lR').hidden=false;$('lP').textContent='재는 중이에요. 계속 말하세요.'};
+function lieStep(t){const L=lie,R=L.rec;if(!R)return;const f=det.last?.f;if(R.lt!=null&&t-R.lt<400&&f){const d=t-R.lt;R.d+=d;for(let i=0;i<12;i++)R.s[i]+=det.pct[i]/100*d;[Math.min(2,det.eyeR||0),f.browUp,f.browDown,f.smile,f.press,f.jaw,f.turn].forEach((v,i)=>R.s[13+i]+=v*d);if(det.lastBlink>R.lt&&det.lastBlink<=t)R.b++}
+ R.lt=t}
+setInterval(()=>{const L=lie,R=L?.rec;if(!R||!det)return;const e=performance.now()-R.w;$('lR').firstChild.style.width=Math.min(100,e/ANS*100)+'%';if(e<ANS)return;
+ if(R.d<ANS*.6){ask();$('lP').textContent='얼굴이 잘 안 보였어요. 얼굴을 화면에 크게 두고 다시 해주세요.';return}
+ const x=Array.from(R.s,v=>v/R.d);x[12]=R.b/(R.d/1e3);L.rec=null;beep();
+ if(!L.trained){L.data.push({x,y:L.plan[L.data.length]});return ask()}
+ const p=near(L.data,x),c=check(L.data),P=Math.round(p*100),v=!c.good||Math.abs(p-.5)<.06?'?':p>.5?'L':'T';L.tests.push({x,p,v,y:null});L.shown=1;
+ $('lS').textContent=`새 질문 ${L.tests.length} 판정`;$('lQ').textContent=v==='?'?'판단 보류':v==='L'?'거짓말할 때와 더 비슷해요':'진실을 말할 때와 더 비슷해요';
+ $('lP').textContent=!c.good?'이 사람은 연습에서 구분이 안 돼서 판정을 믿을 수 없어요.':v==='?'?'두 쪽이 거의 비슷해요.':`연습 적중 ${c.ok}/${c.n}. 틀릴 수 있어요.`;
+ $('lT').textContent=`진실 쪽 ${100-P}%`;$('lL').textContent=`거짓말 쪽 ${P}%`;$('lF').style.width=P+'%';$('lR').hidden=true;$('lV').hidden=!c.good;$('lA').hidden=$('lB').hidden=false;$('lB').textContent='다음 질문'},100);
+const truth=y=>{const L=lie,q=L?.tests.at(-1);if(!q||q.y!=null)return;q.y=y;L.data.push({x:q.x,y});const j=L.tests.filter(a=>a.y!=null&&a.v!=='?'),h=j.filter(a=>(a.v==='L'?1:0)===a.y).length;$('lA').hidden=true;$('lP').textContent=(q.v==='?'?'기록했어요.':(q.v==='L'?1:0)===y?'맞혔어요!':'틀렸어요.')+(j.length?` 새 질문 적중 ${h}/${j.length}.`:'')+' 이 대답도 학습에 더했어요.'};
+$('aT').onclick=()=>truth(0);$('aL').onclick=()=>truth(1);
+function lieEnd(){const L=lie,c=check(L.data),j=L.tests.filter(a=>a.y!=null&&a.v!=='?'),h=j.filter(a=>(a.v==='L'?1:0)===a.y).length;if(!L.trained){show('home');return say('표정 배우기를 끝까지 해야 결과가 나와요. 10번만 답하면 돼요.')}
+ $('gN').textContent=Math.round(c.ok/c.n*100)+'%';$('gT').textContent=c.good?'연습 적중률, 구분되는 편':'연습 적중률, 구분 안 됨';$('gS').textContent=`${c.n}개 중 ${c.ok}개 맞힘. 그냥 찍어도 50%예요.`+(j.length?` 새 질문은 ${j.length}개 중 ${h}개 맞힘.`:'');
+ $('gL').innerHTML=L.tests.map((q,i)=>`<div class="rw"><span>질문 ${i+1}: ${q.v==='?'?'판단 보류':q.v==='L'?'거짓말 쪽':'진실 쪽'}</span><span>${[q.v==='?'?'':`거짓말 쪽 ${Math.round(q.p*100)}%`,q.y==null?'':'실제 '+(q.y?'거짓말':'진실')].filter(Boolean).join(', ')}</span></div>`).join('')||'<p class="sub">새 질문을 하지 않았어요.</p>';
+ const m=y=>FN.map((_,k)=>{const g=L.data.filter(d=>d.y===y);return g.reduce((s,d)=>s+d.x[k],0)/g.length}),a=m(0),b=m(1);
+ $('gF').innerHTML=FN.map((n,k)=>({n,z:(b[k]-a[k])/FLOOR[k]})).filter(o=>o.n!=='고개 방향').sort((p,q)=>Math.abs(q.z)-Math.abs(p.z)).slice(0,3).map(o=>`<div class="rw"><span>${o.n}</span><span>거짓말할 때 ${o.z>0?'늘었어요':'줄었어요'}</span></div>`).join('');show('lres')}
+$('go').onclick=()=>startCam();$('lieGo').onclick=()=>startCam('lie');$('again2').onclick=()=>show('home');$('end').onclick=finish;$('again').onclick=()=>show('home');
 for(const i of['rec','pick'])$(i).onchange=e=>{const f=e.target.files[0];e.target.value='';startFile(f)};
 const face=v=>{facing=v;$('fUser').setAttribute('aria-pressed',v==='user');$('fEnv').setAttribute('aria-pressed',v!=='user');$('rec').setAttribute('capture',v)};
 $('fUser').onclick=()=>face('user');$('fEnv').onclick=()=>face('environment');
