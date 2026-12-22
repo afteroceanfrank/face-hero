@@ -45,6 +45,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 .seg button{flex:1;min-height:46px;background:#fff6;font-weight:800}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 
+/* 상대 등록 */
+#scan{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:12px;color:#fff;text-align:center;
+ padding:calc(20px + var(--t)) calc(20px + var(--r)) calc(24px + var(--b)) calc(20px + var(--l))}
+#scan h2{font-size:38px;margin-bottom:8px}
+#scan>div{width:100%;max-width:440px;background:#1c0f0ad9;border-radius:18px;padding:16px;font-weight:600}
+#scan .btn{width:100%;margin-top:10px}
+#scan .btn:disabled{opacity:.45}
+#scan .bar{background:#fff3;margin-top:10px}#scan .bar i{background:var(--sun);width:0}
+#scan .aim{position:absolute;left:50%;top:50%;width:74px;height:74px;margin:-37px;color:#fff}
+#re{position:absolute;top:calc(92px + var(--t));right:calc(14px + var(--r));min-height:44px;padding:0 14px;background:#1c0f0a99;color:#fff;font-size:14px;font-weight:700}
+
 /* 전투 화면 */
 #hud{color:#fff;pointer-events:none;text-shadow:0 1px 4px #000a}
 #hud button{pointer-events:auto;text-shadow:none}
@@ -98,7 +109,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
 
 <section id="home" class="fill menu">
   <h1>번쩍</h1>
-  <p>카메라로 친구를 조준하고 쏘세요. 맞으면 친구 폰에 바로 뜹니다.</p>
+  <p>카메라로 친구를 조준하고 쏘세요. 등록한 친구만 맞고, 맞으면 친구 폰에 바로 뜹니다. (v2)</p>
   <button class="btn" id="host">방 만들기</button>
   <form class="row" id="joinf"><input id="codein" aria-label="방 코드" placeholder="방 코드" maxlength="4" autocomplete="off" autocapitalize="characters"><button class="btn alt">참가</button></form>
   <button class="btn line" id="solo">혼자 연습</button>
@@ -117,6 +128,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
   <button class="btn line" id="back">나가기</button>
 </section>
 
+<section id="scan" class="fill" hidden>
+  <div><h2>상대 등록</h2><span id="scanmsg" role="status"></span><div class="bar"><i id="scanbar"></i></div></div>
+  <svg class="aim" viewBox="-37 -37 74 74" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M-30-14A33 33 0 0 1-14-30M14-30A33 33 0 0 1 30-14M30 14A33 33 0 0 1 14 30M-14 30A33 33 0 0 1-30 14"/></svg>
+  <div><button class="btn" id="scango" style="background:var(--hot);margin-top:0">등록 시작</button><button class="btn alt" id="scanquit">나가기</button></div>
+</section>
+
 <section id="hud" class="fill" hidden>
   <div class="top">
     <div class="side"><b>나 <span id="hpn">100</span></b><div class="bar"><i id="hp"></i></div></div>
@@ -124,7 +141,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-of
     <div class="side"><b><span id="ehpn">100</span> 상대</b><div class="bar"><i id="ehp"></i></div></div>
   </div>
   <div id="net" role="status"></div>
-  <button id="quit">나가기</button>
+  <button id="quit">나가기</button><button id="re">상대 재등록</button>
   <svg id="aim" viewBox="-37 -37 74 74" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M-30-14A33 33 0 0 1-14-30M14-30A33 33 0 0 1 30-14M30 14A33 33 0 0 1 14 30M-14 30A33 33 0 0 1-30 14"/><circle r="2.5" fill="currentColor" stroke="none"/></svg>
   <svg id="mark" viewBox="-30 -30 60 60" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M-24-24-12-12M24-24 12-12M24 24 12 12M-24 24-12 12"/></svg>
   <div id="pop" class="big"></div>
@@ -145,6 +162,7 @@ const $=i=>document.getElementById(i), cam=$('cam'), now=()=>performance.now();
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const CDN='https://cdn.jsdelivr.net/npm/', VISION=CDN+'@mediapipe/tasks-vision@0.10.18';
 const MODEL='https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/latest/efficientdet_lite0.tflite';
+const POSE='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task';
 
 /* ── 조절하기 쉬운 값 ── */
 const GUNS=[
@@ -180,8 +198,8 @@ function pop(t){$('pop').textContent=t;play('pop')}
 
 /* ── 화면 전환 ── */
 function show(p){
-  phase=p; const fight=['count','play','down','end'].includes(p);
-  $('home').hidden=p!=='menu';$('lobby').hidden=p!=='lobby';$('hud').hidden=!fight||p==='end';
+  phase=p; const fight=['scan','count','play','down','end'].includes(p);
+  $('home').hidden=p!=='menu';$('lobby').hidden=p!=='lobby';$('hud').hidden=!fight||p==='end'||p==='scan';$('scan').hidden=p!=='scan';
   $('count').hidden=p!=='count';$('down').hidden=p!=='down';$('end').hidden=p!=='end';
   cam.hidden=!fight; if(!fight||p==='end'){holding=false;setZoom(1)}
 }
@@ -199,11 +217,12 @@ $('seg').innerHTML=[3,5,10].map(n=>`<button aria-pressed="${n===goal}">${n}번</
 const status=t=>$('status').textContent=t;
 
 /* ── 카메라 + 사람 인식 ── */
-let detector, stream, loadingModel;
+let detector, pose, stream, loadingModel;
 const loadModel=()=>loadingModel??=(async()=>{
   const v=await import(VISION+'/vision_bundle.mjs');
   const files=await v.FilesetResolver.forVisionTasks(VISION+'/wasm');
   detector=await v.ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate:'CPU'},runningMode:'IMAGE',scoreThreshold:.32,maxResults:5,categoryAllowlist:['person']});
+  pose=await v.PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:POSE,delegate:'CPU'},runningMode:'IMAGE',numPoses:3});
 })().catch(e=>{loadingModel=null;throw e});
 async function openCam(){
   if(stream?.active)return;
@@ -229,14 +248,93 @@ function target(){
   for(const b of boxes){ if(t-b.t>keep)continue;
     const mx=b.w*.03; if(W<b.x-mx||W>b.x+b.w+mx||H<b.y||H>b.y+b.h)continue;
     const head=!b.cut&&H<b.y+b.h*(b.h>b.w*1.6?.17:.3)&&Math.abs(W-b.x-b.w/2)<b.w*.28;
-    if(!hit||head)hit={head,b};
+    const off=Math.abs(W-b.x-b.w/2)/b.w; if(!hit||(b.tight===hit.b.tight?off<hit.off:hit.b.tight))hit={head,b,off};
   } return hit;
 }
+
+/* ── 등록한 상대인지 구별 ──
+   몸 관절을 찾아 윗옷·바지 자리의 색만 뽑아 비교한다. 배경은 섞이지 않고, 얼굴은 쓰지 않는다. */
+const body=document.createElement('canvas');body.width=body.height=256;const bx2=body.getContext('2d',{willReadFrequently:true});
+const BINS=16; // 색상 12칸 + 무채색(검정~흰색) 4칸
+function colors(img,quad){ // quad: 왼위, 오른위, 왼아래, 오른아래
+  const h=new Float32Array(BINS);let n=0;
+  for(let i=0;i<14;i++)for(let j=0;j<14;j++){
+    const u=.12+.76*i/13,v=.08+.84*j/13,m=k=>(quad[0][k]*(1-u)+quad[1][k]*u)*(1-v)+(quad[2][k]*(1-u)+quad[3][k]*u)*v;
+    const X=m(0)|0,Y=m(1)|0;if(X<0||Y<0||X>255||Y>255)continue;
+    const o=(Y*256+X)*4;if(img[o+3]<200)continue;
+    const R=img[o],G=img[o+1],B=img[o+2],mx=Math.max(R,G,B),mn=Math.min(R,G,B),c=mx-mn;n++;
+    const vivid=clamp((c/(mx+12)-.12)/.25,0,1)*clamp((c-12)/22,0,1);
+    if(vivid>0){let H=mx===R?((G-B)/c+6)%6:mx===G?(B-R)/c+2:(R-G)/c+4;H*=2;const a=Math.floor(H)%12,f=H-Math.floor(H);h[a]+=vivid*(1-f);h[(a+1)%12]+=vivid*f}
+    const L=clamp((R*.3+G*.6+B*.1)/255*3.6-.3,0,3),a=Math.min(2,L|0),f=L-a;h[12+a]+=(1-vivid)*(1-f);h[13+a]+=(1-vivid)*f;
+  }
+  if(n<60)return null; for(let i=0;i<BINS;i++)h[i]=Math.sqrt(h[i]/n); return h;
+}
+function outfit(b){ // 상자 안 사람의 옷차림. 몸을 못 찾으면 null
+  const s=Math.max(b.w,b.h)*(b.tight?1.5:1.15),x0=b.x+b.w/2-s/2,y0=b.y+b.h/2-s/2;
+  bx2.clearRect(0,0,256,256);bx2.drawImage(cam,x0,y0,s,s,0,0,256,256);
+  // 여러 명이 잡히면 조준점이 몸통에 놓인 사람만 고른다
+  const aim=[(cam.videoWidth/2-x0)/s,(cam.videoHeight/2-y0)/s];
+  let p=null,best=1;
+  for(const q of pose.detect(body).landmarks){
+    const X=[11,12,23,24].map(i=>q[i].x),Y=[11,12,23,24].map(i=>q[i].y),l=Math.min(...X),r=Math.max(...X),top=Math.min(...Y),len=Math.max(...Y)-top;
+    const pad=Math.max(len*.22,.03),mid=(l+r)/2,d=Math.abs(aim[0]-mid)/((r-l)/2+pad);
+    if(d<best&&aim[1]>top-len*.75&&aim[1]<top+len*2.8){best=d;p=q}
+  }
+  if(!p){ // 멀어서 관절을 못 찾으면, 전신이 나온 상자에 한해 비율로 윗옷·바지 자리를 잡는다
+    if(b.tight||b.cut||b.h<b.w*1.9)return null;
+    const im=bx2.getImageData(0,0,256,256).data,k=256/s,cx=128,W=b.w*k,Y=(b.y-y0)*k,H=b.h*k;
+    const q=(w,t,e)=>colors(im,[[cx-W*w,Y+H*t],[cx+W*w,Y+H*t],[cx-W*w,Y+H*e],[cx+W*w,Y+H*e]]),top=q(.2,.2,.45);
+    return top&&{top,legs:q(.16,.55,.75)};
+  }
+  const at=i=>[p[i].x*256,p[i].y*256],ok=i=>p[i].visibility>.5&&p[i].y<1.02;
+  if(!ok(11)&&!ok(12))return null;
+  const img=bx2.getImageData(0,0,256,256).data;
+  let A=at(12),B=at(11),C=at(24),D=at(23);if(A[0]>B[0]){[A,B]=[B,A];[C,D]=[D,C]}
+  const hips=ok(23)||ok(24),len=hips?Math.hypot((C[0]+D[0]-A[0]-B[0])/2,(C[1]+D[1]-A[1]-B[1])/2):Math.hypot(B[0]-A[0],B[1]-A[1]);
+  if(!hips){C=[A[0],A[1]+len];D=[B[0],B[1]+len]}
+  if(B[0]-A[0]<len*.3){const m=(A[0]+B[0])/2,n=(C[0]+D[0])/2,w=len*.16;A=[m-w,A[1]];B=[m+w,B[1]];C=[n-w,C[1]];D=[n+w,D[1]]} // 옆모습
+  const top=colors(img,[A,B,C,D]); if(!top)return null;
+  let legs=null;if(hips&&ok(25)&&ok(26)){const w=len*.13,K=[at(24),at(26)],J=[at(23),at(25)],q=([a,b])=>colors(img,[[a[0]-w,a[1]+len*.12],[a[0]+w,a[1]+len*.12],[b[0]-w,b[1]],[b[0]+w,b[1]]]);
+    const l=q(K),m=q(J);legs=l&&m?l.map((v,i)=>Math.sqrt((v*v+m[i]*m[i])/2)):l||m}
+  return{top,legs};
+}
+const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const alike=(a,b)=>{const t=dot(a.top,b.top);return a.legs&&b.legs?Math.min(t*.55+dot(a.legs,b.legs)*.45,t+.08):t};
+let album=[],extra=[],need=.86,seen={t:0},lastAdd=0;
+function likeness(o,list=[...album,...extra]){const v=list.map(x=>alike(o,x)).sort((a,b)=>b-a);return v.length?(v[0]+(v[1]??v[0]))/2:0}
+function enroll(list){ // 상대 스스로의 앞뒤 차이를 보고 합격선을 정한다
+  album=list;extra=[];seen={t:0};
+  const self=list.map((o,i)=>likeness(o,list.filter((_,j)=>Math.abs(i-j)>1))).sort((a,b)=>a-b);
+  need=clamp((self[self.length*.15|0]||.9)-.06,.82,.87);
+}
+const same=(a,b)=>{const w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);return w>0&&h>0&&w*h>.55*Math.min(a.w*a.h,b.w*b.h)};
+function identify(h){ // 'foe' | 'other' | '' (아직 모름)
+  if(!h||!album.length)return seen={t:0},'';
+  const t=now(),o=outfit(h.b);
+  if(!o){ if(seen.box&&t-seen.t<350&&same(seen.box,h.b))return seen.who; seen={t:0};return '' }
+  let v=likeness(o); if(seen.box&&t-seen.t<600&&same(seen.box,h.b)&&Math.abs(seen.v-v)<.08)v=(v+seen.v)/2;
+  seen={t,box:h.b,v,who:v>=need?'foe':'other'};
+  if(v>need+.05&&t-lastAdd>3000){lastAdd=t;extra.push(o);if(extra.length>10)extra.shift()} // 조명이 바뀌어도 따라간다
+  return seen.who;
+}
+const who=h=>h&&seen.box&&now()-seen.t<keep&&same(seen.box,h.b)?seen.who:'';
+
+let scan=null; // 등록 중이면 {list,t}
+function scanStep(h){
+  if(h){const o=outfit(h.b);if(o)scan.list.push(o)}
+  const el=now()-scan.t,done=Math.min(el/5000,scan.list.length/12);
+  const say=scan.live?x=>$('net').textContent=x:x=>$('scanmsg').textContent=x;
+  $('scanbar').style.width=clamp(done*100,0,100)+'%';
+  say(!h&&!scan.list.length?'조준점을 상대 몸에 맞춰 주세요':'등록 중 '+Math.min(99,done*100|0)+'%. 상대는 천천히 한 바퀴 도세요');
+  if(done>=1){const live=scan.live;enroll(scan.list);scan=null;snd.kill();buzz(40);if(live){$('net').textContent='';pop('등록 완료!')}else scanned()}
+  else if(el>15000){const live=scan.live;scan=null;snd.empty();if(live){$('net').textContent='';pop('등록 실패')}else{$('scango').disabled=false;$('scanmsg').textContent='몸이 잘 안 보여요. 두세 걸음 떨어져 머리부터 무릎까지 나오게 비추고 다시 해주세요.'}}
+}
+function startScan(live){if(scan)return;holding=false;scan={list:[],t:now(),live};$('scango').disabled=true;snd.beep()}
 let lastLook=0;
 async function watch(){ // 인식은 그리기와 따로, 폰이 버티는 속도로
-  if(['play','down','count'].includes(phase)&&!document.hidden){
-    try{look()}catch(e){console.warn(e)}
-    $('aim').classList.toggle('on',!!target());
+  if(['scan','play','down','count'].includes(phase)&&!document.hidden){
+    try{look();const h=target();if(scan)scanStep(h);else identify(h)}catch(e){console.warn(e)}
+    $('aim').classList.toggle('on',who(target())==='foe');
   }
   setTimeout(watch,70);
 }
@@ -244,10 +342,12 @@ watch();
 
 /* ── 총싸움 ── */
 function fire(){
-  const g=GUNS[gun],t=now(); if(phase!=='play'||loadEnd||t-lastShot<g.gap)return;
+  const g=GUNS[gun],t=now(); if(phase!=='play'||scan||loadEnd||t-lastShot<g.gap)return;
   if(!ammo[gun]){snd.empty();return reload()}
   lastShot=t;ammo[gun]--;snd.shot[gun]();buzz(12);
-  const h=target(); view?.fire(gun,!!h);
+  let h=target(),w=who(h); if(h&&!w)try{w=identify(h)}catch{}
+  if(h&&w!=='foe'){h=null;pop(w==='other'?'상대가 아님':'확인 안 됨')}
+  view?.fire(gun,!!h);
   if(mode==='solo'){ if(h)soloHit(h.head) } else send({t:'shot',w:gun,hit:!!h,head:!!h?.head});
   draw(); if(!ammo[gun])setTimeout(reload,250);
 }
@@ -295,13 +395,13 @@ setInterval(()=>{ // 0.1초마다 규칙 처리
 
 /* ── 폰끼리 연결 (P2P) ── */
 let peer, conn, code='', heard=0, retry, token=Math.random().toString(36).slice(2), foeToken='';
-const PRE='bunjjeok-v1-', send=m=>{if(conn?.open)conn.send({...m,r:round})};
+const PRE='bunjjeok-v2-', send=m=>{if(conn?.open)conn.send({...m,r:round})};
 const beat=()=>send({t:'hb',...mine()});
 const hello=()=>send({t:'hello',ready,id:token});
 setInterval(()=>{
   if(!mode||mode==='solo')return;
   beat(); const lost=phase!=='lobby'&&now()-heard>4500;
-  $('net').textContent=lost?'상대와 연결이 끊겼어요. 다시 잇는 중…':'';
+  if(!scan)$('net').textContent=lost?'상대와 연결이 끊겼어요. 다시 잇는 중…':'';
   if(mode==='guest'&&lost&&!retry)dial();
   if(peer&&!peer.destroyed&&peer.disconnected)try{peer.reconnect()}catch{}
 },1000);
@@ -318,7 +418,7 @@ function got(c,m){
     const old=conn;conn=c;foeToken=m.id;old?.close();
   }
   heard=now();
-  if(m.t==='hello'){enemyReady=!!m.ready;if(mode==='host')tryStart(m.r);else if(phase==='lobby')status(ready?'연결됐어요. 곧 시작합니다':'연결됐어요. 준비 중…');return}
+  if(m.t==='hello'){enemyReady=!!m.ready;if(mode==='host')tryStart(m.r);toScan();return}
   if(m.t==='start'){ if(mode==='guest'&&m.r>round)begin(m.r,clamp(m.goal|0,1,20)); return }
   if(m.r!==round)return;
   if(m.t==='shot')takeShot(m);
@@ -327,11 +427,24 @@ function got(c,m){
   else if(m.t==='again'&&mode==='host'&&phase==='end')newRound();
   else if(m.t==='bye'){ leave(); alert2('친구가 나갔어요.') }
 }
+let loaded=false;
+function toScan(){ // 카메라와 연결이 모두 준비되면 등록 화면으로
+  if(phase!=='lobby')return;
+  if(!loaded)return status('연결됐어요. 카메라 준비 중…');
+  if(mode!=='solo'&&!conn?.open)return;
+  show('scan');$('scango').disabled=false;$('scanbar').style.width=0;
+  $('scanmsg').textContent=(mode==='solo'?'맞힐 사람':'상대')+'에게 조준점을 맞추고 시작을 누르세요. 머리부터 무릎까지 나오면 가장 좋아요.';
+}
+function scanned(){
+  ready=true; if(mode==='solo')return begin(1,999);
+  $('scanmsg').textContent='등록 완료! 친구가 나를 등록할 때까지 천천히 돌아 주세요.';
+  hello(); if(mode==='host')tryStart(round);
+}
 function newRound(){ const r=round+1; begin(r,goal); send({t:'start',goal}) }
 function tryStart(theirRound){
   if(!conn?.open)return;
-  if(!ready||!enemyReady)return phase==='lobby'&&status(ready?'친구 폰이 준비 중…':'내 카메라 준비 중…');
-  if(phase==='lobby'||theirRound!==round)newRound();
+  if(!ready||!enemyReady)return;
+  if(phase==='lobby'||phase==='scan'||theirRound!==round)newRound();
 }
 function netErr(e){
   if(e.type==='unavailable-id'){peer.destroy();return hostRoom()}
@@ -353,7 +466,7 @@ function guestRoom(){ peer=new Peer();peer.on('error',netErr);peer.on('open',()=
 
 let msgT;function alert2(t){const p=document.querySelector('#home p');p.dataset.o??=p.textContent;p.textContent=t;clearTimeout(msgT);msgT=setTimeout(()=>p.textContent=p.dataset.o,6000)}
 async function enter(m,c=''){
-  if(mode)return; mode=m;code=c;round=0;ready=false;enemyReady=false;
+  if(mode)return; mode=m;code=c;round=0;ready=loaded=false;enemyReady=false;
   ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume();
   show('lobby');$('invite').hidden=$('goal').hidden=$('share').hidden=m!=='host';
   $('ltitle').textContent=m==='host'?'친구를 부르세요':m==='guest'?code+' 방에 들어가는 중':'혼자 연습';
@@ -365,14 +478,13 @@ async function enter(m,c=''){
     status('사람 인식 준비 중… 처음엔 조금 걸려요');
     await loadModel().catch(e=>{console.error(e);throw Error('사람 인식을 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요.')});
   }catch(e){ if(mode===m)status(e.message); return }
-  if(mode!==m)return; ready=true;
-  if(m==='solo'){begin(1,999);return}
-  if(phase==='lobby')status(conn?.open?'연결됐어요. 곧 시작합니다':m==='host'?'준비 끝. 친구를 기다리는 중…':'준비 끝. 방에 연결하는 중…');
-  hello(); if(m==='host')tryStart(round);
+  if(mode!==m)return; loaded=true;
+  if(phase==='lobby')status(m==='host'?'준비 끝. 친구를 기다리는 중…':'준비 끝. 방에 연결하는 중…');
+  toScan();
 }
 function leave(){
   send({t:'bye'}); const p=peer;setTimeout(()=>p?.destroy(),300);
-  clearInterval(cd);clearTimeout(retry);retry=null;peer=conn=null;mode='';ready=false;round=0;foeToken='';loadEnd=0;
+  clearInterval(cd);clearTimeout(retry);retry=null;peer=conn=null;mode='';ready=loaded=false;scan=null;album=[];extra=[];seen={t:0};$('net').textContent='';round=0;foeToken='';loadEnd=0;
   stream?.getTracks().forEach(t=>t.stop());stream=null;cam.srcObject=null;boxes=[];
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
   show('menu');
@@ -382,7 +494,8 @@ function leave(){
 $('host').onclick=()=>enter('host');$('solo').onclick=()=>enter('solo');
 const join=()=>{const c=$('codein').value.trim().toUpperCase();if(c.length!==4)return alert2('방 코드 4글자를 넣어 주세요.');$('codein').blur();enter('guest',c)};
 $('joinf').onsubmit=e=>{e.preventDefault();join()};
-$('back').onclick=$('quit').onclick=$('leave').onclick=leave;
+$('scango').onclick=()=>startScan(false);$('re').onclick=()=>{if(phase==='play')startScan(true)};
+$('scanquit').onclick=$('back').onclick=$('quit').onclick=$('leave').onclick=leave;
 $('share').onclick=async()=>{const url=location.href.split('#')[0]+'#'+code;
   try{if(navigator.share)await navigator.share({title:'번쩍 AR 대전',text:'한판 붙자! 방 코드 '+code,url});else{await navigator.clipboard.writeText(url);status('링크를 복사했어요')}}catch{}};
 $('again').onclick=()=>{ if(mode==='host')newRound(); else{send({t:'again'});$('again').textContent='방장 폰을 기다리는 중…';$('again').disabled=true} };
@@ -402,13 +515,14 @@ function overlay(){
   const d=Math.min(devicePixelRatio||1,2),W=innerWidth,H=innerHeight;
   if(fx.width!==Math.round(W*d)||fx.height!==Math.round(H*d)){fx.width=Math.round(W*d);fx.height=Math.round(H*d)}
   c2.setTransform(d,0,0,d,0,0);c2.clearRect(0,0,W,H);
-  if(!['play','down'].includes(phase)||!cam.videoWidth)return;
+  if(!['scan','play','down'].includes(phase)||!cam.videoWidth)return;
   const k=Math.max(W/cam.videoWidth,H/cam.videoHeight)*zoom,t=now();
-  const b=target()?.b||boxes.filter(b=>t-b.t<keep).sort((a,b)=>b.w*b.h-a.w*a.h)[0]; if(!b)return;
+  const aimed=target(),id=who(aimed),b=aimed?.b||boxes.filter(b=>t-b.t<keep).sort((a,b)=>b.w*b.h-a.w*a.h)[0]; if(!b)return;
   const x=W/2+(b.x-cam.videoWidth/2)*k,y=H/2+(b.y-cam.videoHeight/2)*k,w=b.w*k,h=b.h*k,q=Math.min(w,h)*.16;
-  c2.strokeStyle=foe.alive?'#ff5230':'#fff8';c2.lineWidth=4;c2.lineCap='round';c2.beginPath();
+  c2.strokeStyle=phase==='scan'?'#ffd23e':id==='foe'&&foe.alive?'#ff5230':'#fffa';c2.lineWidth=4;c2.lineCap='round';c2.beginPath();
   for(const[X,Y,a,e]of[[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]]){c2.moveTo(X+a*q,Y);c2.lineTo(X,Y);c2.lineTo(X,Y+e*q)}
-  c2.stroke();
+  c2.stroke(); if(phase==='scan')return;
+  if(id!=='foe'){if(id==='other'){c2.font='700 15px sans-serif';c2.textAlign='center';c2.fillStyle='#fff';c2.shadowColor='#000';c2.shadowBlur=4;c2.fillText('다른 사람',x+w/2,Math.max(y-8,150));c2.shadowBlur=0}return}
   const bw=clamp(w*.8,60,180),bx=x+w/2-bw/2,by=Math.max(y-18,110);
   c2.fillStyle='#0009';c2.fillRect(bx,by,bw,8);c2.fillStyle='#ff5230';c2.fillRect(bx,by,bw*foe.hp/100,8);
 }
