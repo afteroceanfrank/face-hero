@@ -142,6 +142,7 @@ label{font-weight:800;font-size:15px;display:block;margin-bottom:4px}
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/mqtt.min.js"></script>
 <script src="vendor/qrcode.js"></script>
+<script src="vendor/schnorr.js"></script>
 <script>
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,fmt=s=>{s=Math.max(0,Math.ceil(s-.01));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
@@ -153,25 +154,39 @@ const DEF={r:200,dur:1800,hide:180,ping:120,shr:300,inf:0};
 const OPT={dur:[[600,'10분'],[900,'15분'],[1200,'20분'],[1800,'30분'],[2700,'45분'],[3600,'60분']],hide:[[30,'30초'],[60,'1분'],[120,'2분'],[180,'3분'],[300,'5분']],
   ping:[[30,'30초'],[60,'1분'],[120,'2분'],[180,'3분'],[300,'5분'],[0,'끄기']],shr:[[120,'2분마다'],[180,'3분마다'],[300,'5분마다'],[600,'10분마다'],[0,'끄기']]};
 
-// ---------- 통신: 공개 중계 서버 두 곳에 동시에, 방 코드로 암호화해서 ----------
+// ---------- 통신: 공개 중계 서버 여러 곳에 동시에, 방 코드로 암호화해서 (한 곳만 살아 있어도 된다) ----------
 const BROKERS=window.TG_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const RELAYS=window.TG_RELAYS||['wss://nos.lol','wss://relay.damus.io','wss://relay.primal.net','wss://offchain.pub'];
+const hex=u=>Array.from(u,b=>b.toString(16).padStart(2,'0')).join('');
+function relay(url,pub,on){ // 일반 웹 포트(443)로 붙는 중계 서버. 30078=마지막 값 보관, 20078=지나가는 신호
+  const c={connected:false,dead:false,ws:null,wait:1500,
+    open(){if(c.dead||c.ws&&c.ws.readyState<2)return;const w=c.ws=new WebSocket(url);
+      w.onopen=()=>{c.connected=true;c.wait=1500;w.send(JSON.stringify(['REQ','r',{authors:[pub],kinds:[30078,20078]}]));on.ready()};
+      w.onmessage=m=>{try{const d=JSON.parse(m.data);if(d[0]=='EVENT'&&d[2].pubkey==pub){const t=(d[2].tags.find(x=>x[0]=='d')||[])[1];if(t)on.msg(t,Uint8Array.from(atob(d[2].content),x=>x.charCodeAt(0)))}}catch(e){}};
+      w.onclose=()=>{if(c.ws!=w)return;c.connected=false;c.ws=null;if(!c.dead)setTimeout(c.open,c.wait);c.wait=Math.min(c.wait*1.6,15000)}},
+    ev(e){if(c.connected&&c.ws.readyState==1)c.ws.send(e)},reconnect(){c.open()},end(){c.dead=true;c.ws&&c.ws.close()}};c.open();return c}
 const ABC='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const rid=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>ABC[b%ABC.length]).join('');
 let net=null;
 async function connect(code){
   const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveBits']);
-  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode('tuieo-gps-1'),iterations:200000},raw,384));
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode('tuieo-gps-1'),iterations:200000},raw,640));
   const key=await crypto.subtle.importKey('raw',bits.slice(0,32),'AES-GCM',false,['encrypt','decrypt']);
-  const base='tuieo-gps/'+Array.from(bits.slice(32),b=>b.toString(16).padStart(2,'0')).join('');
-  const n={base,key,cl:[],at:0,closed:false};
+  const base='tuieo-gps/'+Array.from(bits.slice(32,48),b=>b.toString(16).padStart(2,'0')).join('');
+  const sk=bits.slice(48,80),pub=hex(schnorr.getPublicKey(sk)),n={base,key,sk,pub,cl:[],at:0,closed:false,ts:{}};
+  const ready=()=>{n.at=n.at||Date.now();if(!n.closed&&me){pubMe();if(isHost())pubG()}};
   n.cl=BROKERS.map(u=>{const c=mqtt.connect(u,{protocolVersion:5,clean:true,keepalive:25,reconnectPeriod:2500,connectTimeout:12000,clientId:'tg'+rid(14)});
-    c.on('connect',()=>{n.at=n.at||Date.now();c.subscribe(base+'/+',{qos:1},()=>{if(!n.closed){pubMe();if(isHost())pubG()}})});
+    c.on('connect',()=>{c.subscribe(base+'/+',{qos:1},ready)});
     c.on('message',(t,p)=>recv(n,t.slice(base.length+1),p));c.on('error',()=>{});return c});
+  n.rl=RELAYS.map(u=>relay(u,pub,{ready,msg:(t,p)=>recv(n,t,p)}));n.cl.push(...n.rl);
   net=n}
 const online=()=>!!net&&net.cl.some(c=>c.connected);
-async function send(t,o,retain=true){const n=net;if(!n)return;const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},n.key,new TextEncoder().encode(JSON.stringify(o))));
+async function send(t,o,retain=true,quick=false){const n=net;if(!n)return;const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},n.key,new TextEncoder().encode(JSON.stringify(o))));
   const b=new Uint8Array(12+ct.length);b.set(iv);b.set(ct,12);
-  for(const c of n.cl)if(c.connected)c.publish(n.base+'/'+t,mqtt.Buffer?mqtt.Buffer.from(b):b,{qos:1,retain,properties:{messageExpiryInterval:retain?14400:20}})}
+  const kind=retain&&!quick?30078:20078,T=Math.max(Math.floor(Date.now()/1000),kind==30078?(n.ts[t]||0)+1:0);if(kind==30078)n.ts[t]=T;
+  const tags=[['d',t],['expiration',String(T+(kind==30078?14400:60))]],content=btoa(String.fromCharCode(...b)),id=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([0,n.pub,T,kind,tags,content])))),ev=JSON.stringify(['EVENT',{id:hex(id),pubkey:n.pub,created_at:T,kind,tags,content,sig:hex(schnorr.sign(id,n.sk))}]);
+  for(const c of n.rl)c.ev(ev);
+  for(const c of n.cl)if(c.publish&&c.connected)c.publish(n.base+'/'+t,mqtt.Buffer?mqtt.Buffer.from(b):b,{qos:1,retain,properties:{messageExpiryInterval:retain?14400:20}})}
 async function recv(n,t,p){if(n!=net||p.length<28)return;let o;try{const b=new Uint8Array(p);o=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},n.key,b.slice(12))))}catch(e){return}
   if(n!=net)return;
   if(t=='g'){if(!G||o.rev>G.rev)gotG(o)}
@@ -183,7 +198,7 @@ async function recv(n,t,p){if(n!=net||p.length<28)return;let o;try{const b=new U
 // ---------- 상태 ----------
 let repoll=null,polled=0,awake=0,me=null,P={},G=null,off=null,hostSeen=0,code='',mine=false,lastClaim='',pos=null,watch=null,posErr='';
 const isHost=()=>G&&me&&G.host==me.id,now=()=>Date.now()+(isHost()?0:off||0);
-const pubMe=()=>{if(!me)return;me.rev=Math.max(Date.now(),me.rev+1);save();send(me.id,me)};
+const pubMe=quick=>{if(!me)return;me.rev=Math.max(Date.now(),me.rev+1);save();send(me.id,me,true,quick===true)};
 const pubG=()=>{G.rev=Math.max(Date.now(),G.rev+1);save();send('g',G)};
 const save=()=>store.set('room',{code,me,G,at:Date.now()});
 const all=()=>[me,...Object.values(P)].filter(p=>p&&!p.left);
@@ -283,8 +298,8 @@ function result(){const L=[...new Set([...Object.keys(G.roles)])],alive=L.filter
 // ---------- 매 순간 ----------
 function tick(){if(!me||!net)return;const T0=Date.now(),gap=T0-tickAt;tickAt=T0;if(gap>5000)awake=T0; // 가만히 있으면 폰이 위치를 안 보내므로 직접 다시 묻는다
   if(watch!=null&&repoll&&T0-polled>8000&&(!pos||T0-pos.t>8000)){polled=T0;repoll()}
-  if(isHost()&&T0-beatAt>3000){beatAt=T0;send('h',{t:Date.now()},false)}
-  if(T0-me.rev>20000)pubMe();
+  if(isHost()&&T0-beatAt>5000){beatAt=T0;send('h',{t:Date.now()},false)}
+  if(T0-me.rev>20000)pubMe(true);
   if(G&&G.phase=='play'){const el=elapsed(),c=G.cfg,run=running(me),ph=el<0?'hide':'go';
     if(ph!=lastPhase){if(lastPhase=='hide'&&ph=='go'){beep(440,.7,'sawtooth',.15);buzz([150,80,150]);toast('술래 출발!',tagger(me)?'핑이 울릴 때까지 직접 찾아보세요':'이제 조심하세요')}lastPhase=ph}
     if(!over&&el>=0){
@@ -294,13 +309,13 @@ function tick(){if(!me||!net)return;const T0=Date.now(),gap=T0-tickAt;tickAt=T0;
       if(run&&pos&&(pos.t>=awake||T0-awake>10000)){
         if(k>=1&&el<c.dur&&!(me.pos&&me.pos.gid==G.gid&&me.pk>=k)){me.pk=k;me.pos={lat:pos.lat,lng:pos.lng,t:now(),live:false,gid:G.gid};pubMe()}
         const z=zone(el),o=dist(pos,z)-Math.min(pos.acc,25)>z.r;
-        if(o){if(!outAt)outAt=T0;else if(gap>5000)outAt+=gap;const s=(T0-outAt)/1000;if(s>OUT_DEAD)getCaught('zone');else if(s>OUT_LIVE&&T0-sentAt>SEND*1000){sentAt=T0;me.pos={lat:pos.lat,lng:pos.lng,t:now(),live:true,gid:G.gid};pubMe()}}
+        if(o){if(!outAt)outAt=T0;else if(gap>5000)outAt+=gap;const s=(T0-outAt)/1000;if(s>OUT_DEAD)getCaught('zone');else if(s>OUT_LIVE&&T0-sentAt>SEND*1000){sentAt=T0;me.pos={lat:pos.lat,lng:pos.lng,t:now(),live:true,gid:G.gid};pubMe(true)}}
         else{outAt=0;if(me.pos&&me.pos.live&&!me.sos){me.pos.live=false;pubMe()}}}
       const z=zone(el);if(z.i>zi){zi=z.i;toast('구역이 줄어요','30초 동안 작아져요');beep(240,.8,'triangle',.3);buzz(300)}
       const tot=Object.keys(G.roles),left=tot.filter(id=>{if(G.roles[id]!='run')return false;const p=id==me.id?me:P[id];return!(p&&(caught(p)||p.left))});
       if(el>=c.dur||(!left.length&&T0-(net.at||T0)>4000)){over=true;me.pos=null;me.sos=false;pubMe();stopGps();unwake();beep(523,.3,'square',.15);beep(784,.6,'square',.15,.25);buzz(500);result()}}
-    if(!over&&tagger(me)&&pos&&T0-sentAt>SEND*1000&&(!me.pos||me.pos.gid!=G.gid||dist(me.pos,pos)>3||T0-sentAt>15000)){sentAt=T0;me.pos={lat:pos.lat,lng:pos.lng,t:now(),live:true,gid:G.gid};pubMe()}
-    if(!over&&me.sos&&pos&&!tagger(me)&&T0-sentAt>SEND*1000){sentAt=T0;me.pos={lat:pos.lat,lng:pos.lng,t:now(),live:true,gid:G.gid};pubMe()}}
+    if(!over&&tagger(me)&&pos&&T0-sentAt>SEND*1000&&(!me.pos||me.pos.gid!=G.gid||dist(me.pos,pos)>3||T0-sentAt>15000)){sentAt=T0;me.pos={lat:pos.lat,lng:pos.lng,t:now(),live:true,gid:G.gid};pubMe(true)}
+    if(!over&&me.sos&&pos&&!tagger(me)&&T0-sentAt>SEND*1000){sentAt=T0;me.pos={lat:pos.lat,lng:pos.lng,t:now(),live:true,gid:G.gid};pubMe(true)}}
   ui()}
 function sweep(){for(const i in mks)if(!used.has(i)){mks[i].remove();delete mks[i]}}
 function setH(id,h){const e=$(id);if(e._h!==h){e._h=h;e.innerHTML=h}}
