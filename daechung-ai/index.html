@@ -114,7 +114,7 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
 <main id="log"><div class="wrap">
   <section id="setup" hidden>
     <div data-s="wait"><h2>연결하는 중</h2></div>
-    <div data-s="away"><h2>지금은 자는 중</h2><p>대충AI 주인의 컴퓨터가 꺼져 있어요. 켜지면 이 화면이 저절로 바뀌어요.</p><button id="mine" class="line" type="button">내 컴퓨터의 Ollama로 쓰기</button></div>
+    <div data-s="away"><h2>지금은 자는 중</h2><p>대충AI 주인의 컴퓨터가 꺼져 있어요. 켜지면 이 화면이 저절로 바뀌어요.</p></div>
     <div data-s="none"><h2>Ollama가 꺼져 있어요</h2><ol><li>컴퓨터에 무료 프로그램 <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a>를 설치해요. 이미 있으면 넘어가요.</li><li>시작 메뉴에서 Ollama를 켜요.</li></ol><p>켜지면 이 화면이 저절로 바뀌어요. 브라우저가 로컬 네트워크 연결을 물으면 ‘허용’을 눌러 주세요.</p></div>
     <div data-s="blocked"><h2>허락이 한 번 필요해요</h2><p>Ollama는 켜져 있는데, 이 사이트가 말을 걸어도 된다는 허락이 없어요.</p><ol><li>시작 메뉴에서 ‘명령 프롬프트’를 열고 아래 글을 붙여넣은 다음 Enter를 눌러요.<div class="cmd"><code id="cmd"></code><button id="copy" class="line" type="button">복사</button></div></li><li>화면 오른쪽 아래 시계 옆 Ollama 아이콘을 오른쪽 클릭해서 ‘Quit Ollama’를 눌러요.</li><li>시작 메뉴에서 Ollama를 다시 켜요.</li></ol></div>
   </section>
@@ -222,7 +222,8 @@ const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k
 const fam=id=>FAMILIES.find(f=>f.id===id);
 let [fid,ver]=(store.get("daechung-model")||"").split(" "), basic=!fam(fid)?.v[ver]; if(basic)[fid,ver]=BASIC;
 let base="", view="", have=[], turns=[], chatId=0, busy=null, pulling=null, awake="", timer, checking=false;
-let mine=!!(store.get("daechung-mine")||store.get("daechung-level"));
+/* true로 바꾸면 이 컴퓨터의 Ollama에 바로 연결해요. 지금은 모두 SHARE로만 연결해요 */
+const mine=false;
 const cur=()=>fam(fid), has=f=>have.includes(f.on.m), remote=()=>base===SHARE, ready=()=>view==="on"&&has(cur());
 const calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
 const el=(tag,cls,text)=>{const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e};
@@ -370,7 +371,6 @@ $("f").onsubmit=e=>{e.preventDefault(); busy?busy.abort():ask($("q").value)};
 $("q").oninput=()=>{grow(); paint()};
 $("q").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault(); if(!busy)ask($("q").value)}};
 $("clear").onclick=()=>{busy?.abort(); chatId++; turns=[]; talk.replaceChildren(); show(view); $("q").focus()};
-$("mine").onclick=()=>{mine=true; store.set("daechung-mine","1"); show("wait"); check()};
 $("cmd").textContent=`setx OLLAMA_ORIGINS "${/^http/.test(location.origin)?location.origin:"https://afteroceanfrank.github.io"}"`;
 $("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("cmd").textContent); $("copy").textContent="복사됨"}catch{getSelection().selectAllChildren($("cmd")); $("copy").textContent="Ctrl+C"} setTimeout(()=>$("copy").textContent="복사",2000)};
 $("hello").querySelector("ul").append(...["1+1 뭐야","오늘 뭐 먹지","우주는 왜 있어?"].map(s=>{const li=el("li"), b=el("button","",s); b.type="button"; b.onclick=()=>ask(s); li.append(b); return li}));
