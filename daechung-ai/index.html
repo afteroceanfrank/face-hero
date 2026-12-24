@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>대충AI</title>
+<meta name="description" content="뭘 물어봐도 성의 없이 대답하는 AI">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<style>
+:root{--wall:#bccbd6;--ink:#1c2547;--quilt:#38488a;--quilt2:#2f3d78;--pillow:#fff6d8;--skin:#f6c95a;--soft:#4c5b78}
+.off .hair{stroke:#f6c95a}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--wall);color:var(--ink);font:400 16px/1.55 "IBM Plex Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--skin);outline-offset:2px}
+header{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;width:100%;max-width:760px;margin:0 auto;padding:14px 20px 6px}
+h1{font:700 32px/1 Gaegu,"Malgun Gothic",sans-serif;transform:rotate(-3deg);margin-right:auto}
+header button{background:none;border:0;padding:8px 2px;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+#log{flex:1;overflow-y:auto;min-height:0}
+#in{width:100%;max-width:760px;min-height:100%;margin:0 auto;padding:16px 20px 26px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px}
+.me{color:#1c2547;align-self:flex-end;max-width:78%;background:#fff;padding:9px 15px;border-radius:16px 16px 3px 16px;overflow-wrap:anywhere;white-space:pre-wrap}
+.ai{align-self:flex-start;max-width:86%;font:700 27px/1.25 Gaegu,"Malgun Gothic",sans-serif;overflow-wrap:anywhere;transform-origin:left;transform:rotate(-1.2deg)}
+.ai:nth-of-type(4n){transform:rotate(1deg)}
+.ai.care{color:#1c2547;font:400 17px/1.65 "IBM Plex Sans KR","Malgun Gothic",sans-serif;transform:none;background:var(--pillow);padding:14px 18px;border-radius:12px}
+.try{display:flex;flex-wrap:wrap;gap:4px 20px}
+.try button{background:none;border:0;border-bottom:2px solid var(--ink);padding:6px 0;cursor:pointer}
+#bed{position:relative;flex:none;background:var(--quilt);padding-bottom:env(safe-area-inset-bottom)}
+#bed .w{position:relative;max-width:760px;margin:0 auto;padding:22px 20px 16px}
+#bot{position:absolute;left:8px;bottom:calc(100% - 26px);width:200px;height:96px;pointer-events:none}
+#log{padding-bottom:78px}
+form{position:relative;display:flex;gap:10px}
+#q{color:#1c2547;flex:1;min-width:0;height:52px;border:0;border-radius:8px;background:#fff;padding:0 16px}
+#q::placeholder{color:#5d6880}
+#send{color:#1c2547;height:52px;border:0;border-radius:8px;background:var(--skin);font-weight:600;padding:0 20px;cursor:pointer}
+#send:disabled{opacity:.55;cursor:default}
+#st{color:#dfe5fb;font-size:14px;margin-top:10px;min-height:22px}
+.eye{display:none}
+[data-m=sleep] .e0,[data-m=peek] .e1,[data-m=think] .e2{display:block}
+.z{opacity:0;transition:fill .5s;font:700 22px Gaegu,sans-serif;fill:var(--ink)}
+[data-m=sleep] .z{animation:z 4s infinite}
+[data-m=sleep] .z+.z{animation-delay:.9s}
+@keyframes z{0%,100%{opacity:0;transform:translateY(6px)}40%,70%{opacity:.85;transform:none}}
+header label{display:flex;align-items:center;gap:8px}
+select{max-width:140px;border:0;border-radius:8px;background:#fff;color:#1c2547;height:40px;padding:0 10px}
+select:disabled{opacity:.6}
+body{transition:background .5s,color .5s}
+/* 프로그램이 꺼져 있으면 방 불도 꺼진다 */
+.off{--wall:#27315a;--ink:#e9edfb}
+.off #q{background:#d3d9ea}
+#help{align-self:center;margin:auto;max-width:430px;font-size:17px}
+#help h2{font:700 34px/1.2 Gaegu,"Malgun Gothic",sans-serif;margin-bottom:12px}
+#help ol{padding-left:22px}#help li{margin:6px 0}
+#help p{margin-top:16px;color:#c3cbe8;font-size:15px}
+#help[hidden],#talk[hidden],header [hidden]{display:none}
+#talk{display:contents}
+@media(prefers-reduced-motion:reduce){[data-m=sleep] .z{animation:none;opacity:.7}}
+@media(max-width:480px){#help{font-size:16px}header label{font-size:0}header label select{font-size:16px;max-width:96px}.ai{font-size:25px}#send{padding:0 15px}}
+</style>
+</head>
+<body>
+<header><h1>대충AI</h1><label id="lv" hidden>똑똑함 <select id="level" aria-label="똑똑함"></select></label><button id="clear" type="button">대화 지우기</button></header>
+<main id="log" aria-live="polite"><div id="in"><div id="help"><h2>자는 중</h2><ol><li>컴퓨터에서 ‘대충AI 프로그램’을 열어요.</li><li>똑똑함을 고르고 ‘켜기’를 눌러요.</li></ol><p id="why">켜지면 이 화면도 저절로 깨어나요. 프로그램과 같은 컴퓨터에서 열어야 해요.<span id="allow" hidden> 브라우저가 이 컴퓨터나 로컬 네트워크에 연결해도 되는지 물으면 ‘허용’을 눌러 주세요.</span></p></div><div id="talk" hidden></div></div></main>
+<div id="bed"><div class="w">
+  <svg id="bot" data-m="sleep" viewBox="0 0 200 96" aria-hidden="true">
+    <path d="M12 96C2 62 8 48 30 50c30 3 66-4 88 2 16 5 14 30 8 44z" fill="#fff6d8"/>
+    <path d="M36 96C28 58 44 26 78 26s50 30 44 70z" fill="#f6c95a"/>
+    <path d="M70 27c-2-9 4-14 10-16M79 26c2-7 8-9 14-8" fill="none" stroke="#1c2547" stroke-width="3" stroke-linecap="round" class="hair"/>
+    <g fill="none" stroke="#1c2547" stroke-width="3.6" stroke-linecap="round">
+      <g class="eye e0"><path d="M55 57q7 5 14 0M88 57q7 5 14 0"/></g>
+      <g class="eye e1"><path d="M55 57q7 5 14 0"/><circle cx="95" cy="56" r="8.5" fill="#fff" stroke-width="3"/><path d="M85 51h20"/><circle cx="95" cy="58" r="2" fill="#1c2547"/></g>
+      <g class="eye e2"><path d="M54 54h16M87 54h16"/><path d="M62 59v1M95 59v1" stroke-width="6"/></g>
+      <path d="M74 71h9"/>
+    </g>
+    <text class="z" x="126" y="38">z</text><text class="z" x="142" y="22">z</text>
+    <path d="M0 96V82c30-10 60 4 100-3s70-6 100 3v14z" fill="#38488a"/>
+  </svg>
+  <form id="f"><input id="q" autocomplete="off" maxlength="500" aria-label="질문" placeholder="물어보든가"><button id="send">보내기</button></form>
+  <div id="st" role="status"></div>
+</div></div>
+<script>
+const $=id=>document.getElementById(id), box=$("talk"), log=$("log"), bot=$("bot");
+const API="http://127.0.0.1:47800";
+let on=false, busy=false, turns=[], chatId=0, level="", sig="", timer;
+
+const call=(path,body,ms=130000)=>fetch(API+path,{...(body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"}),signal:AbortSignal.timeout(ms)});
+const say=t=>{if($("st").textContent!==t)$("st").textContent=t};
+function add(cls,text){const d=document.createElement("div");d.className=cls;d.textContent=text;box.append(d);log.scrollTop=log.scrollHeight;return d}
+function idle(){bot.dataset.m=on&&$("q").value?"peek":"sleep"}
+function lock(){$("q").disabled=!on;$("send").disabled=!on||busy;$("q").placeholder=on?"물어보든가":"프로그램을 켜면 일어나요"}
+
+/* 프로그램이 켜졌는지 계속 확인 */
+async function check(){
+  clearTimeout(timer); let s=null;
+  try{const r=await call("/status",null,4000); s=await r.json(); if(s.app!=="daechung")s=null}catch{}
+  let denied=false;
+  if(!s)for(const n of ["loopback-network","local-network-access"])try{if((await navigator.permissions.query({name:n})).state==="denied")denied=true}catch{}
+  const now=s?.state==="on";
+  if(now!==on||!sig){
+    on=now; document.body.classList.toggle("off",!on); $("help").hidden=on; box.hidden=!on; $("clear").hidden=!on; lock(); idle();
+    if(on){if(!box.children.length)start(); $("q").focus(); log.scrollTop=log.scrollHeight}
+  }
+  $("lv").hidden=!s||!on; 
+  if(s){
+    const k=JSON.stringify([s.levels,s.level]);
+    if(k!==sig){sig=k; level=s.level; $("level").replaceChildren(...s.levels.map(l=>{const o=new Option(l.have?l.name:l.name+" (프로그램에서 받기)",l.id,false,l.id===s.level); o.disabled=!l.have; return o}))}
+  } else sig=sig||"-";
+  if(on)say("프로그램과 연결됐어요. 이 컴퓨터에서 생각하는 중(이라고 주장함)");
+  else if(!s)say(denied?"브라우저가 연결을 막고 있어요. 주소창 왼쪽 설정에서 로컬 네트워크를 ‘허용’으로 바꿔 주세요":"프로그램이 꺼져 있어요");
+  else say({downloading:`프로그램이 AI를 내려받는 중이에요. ${Math.floor(s.progress*100)}%`,loading:"AI가 일어나는 중이에요",error:s.msg}[s.state]||"프로그램은 열려 있어요. ‘켜기’를 눌러 주세요");
+  timer=setTimeout(check,on?4000:1500);
+}
+async function ask(q){
+  q=q.trim(); if(!q||busy||!on)return;
+  busy=true; lock(); $("q").value="";
+  box.querySelector(".try")?.remove(); add("me",q); bot.dataset.m="think";
+  const id=chatId, dots=add("ai","아.."); let d=null;
+  try{const r=await call("/chat",{q,turns:turns.slice(-3)}); if(r.ok)d=await r.json()}catch(e){console.error(e)}
+  dots.remove();
+  if(id===chatId){
+    if(d){add("ai"+(d.care?" care":""),d.a); if(!d.care)turns.push([q,d.a])}
+    else add("ai","(대답하다 잠듦)");
+  }
+  busy=false; lock(); idle(); if(!d)check(); else $("q").focus();
+}
+function start(){
+  chatId++; turns=[]; box.textContent=""; add("ai","왜 깨웠어");
+  const t=document.createElement("div"); t.className="try";
+  ["1+1 뭐야","오늘 뭐 먹지","우주는 왜 있어?"].forEach(s=>{const b=document.createElement("button");b.type="button";b.textContent=s;b.onclick=()=>ask(s);t.append(b)});
+  box.append(t);
+}
+$("f").onsubmit=e=>{e.preventDefault();ask($("q").value)};
+$("q").oninput=()=>{if(!busy)idle()};
+$("clear").onclick=start;
+$("level").onchange=async e=>{const v=e.target.value; try{const r=await call("/level",{level:v}); if(!r.ok)e.target.value=level}catch{e.target.value=level} check()};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)check()});
+if(location.protocol==="https:")$("allow").hidden=false;
+document.body.classList.add("off"); lock(); check();
+</script>
+</body>
+</html>
