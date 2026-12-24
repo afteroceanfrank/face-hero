@@ -92,22 +92,19 @@ progress{appearance:none;flex:1 0 100%;order:3;height:4px;border:0;border-radius
 progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--accent)}progress::-moz-progress-bar{background:var(--accent)}
 
 /* 모델 고르기 */
-#menu{position:absolute;left:var(--s2);bottom:calc(100% + var(--s2) - 52px);width:min(470px,calc(100% - 16px));max-height:min(480px,calc(100dvh - 140px));overflow-y:auto;background:var(--raised);border:1px solid var(--line);border-radius:var(--r2);box-shadow:var(--lift);padding:var(--s2);z-index:3}
+#menu{position:absolute;left:var(--s2);bottom:calc(100% + var(--s2) - 52px);width:min(280px,calc(100% - 16px));max-height:min(344px,calc(100dvh - 140px));overflow-y:auto;background:var(--raised);border:1px solid var(--line);border-radius:var(--r3);box-shadow:var(--lift);padding:var(--s2);z-index:3;scrollbar-width:thin;scrollbar-color:var(--sub) transparent}
 #menu.down{bottom:auto;top:calc(100% + var(--s2))}
-.fam{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);padding:var(--s1) var(--s1) var(--s1) var(--s3);border:0;min-width:0}
-.fam .name{min-width:0;line-height:1.35}
-.fam b{font-weight:600;font-size:var(--t2);display:block}
-.fam small{font-size:var(--t1);color:var(--sub)}
-.vers{display:flex;flex:none}
-.vers button{min-width:var(--tap);height:var(--tap);border-radius:var(--r1);font-size:var(--t2)}
-.vers button:hover{background:var(--surface)}
-.vers button[aria-checked=true]{background:var(--ink);color:var(--on-ink);font-weight:600}
-.fam.none{opacity:.55}.vers button:disabled{cursor:default;background:none}
+#menu .head{padding:var(--s1) var(--s2);font-size:var(--t1);color:var(--sub)}
+#menu button{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);width:100%;min-height:36px;padding:var(--s1) var(--s2);border-radius:var(--r1);font-size:var(--t2);line-height:1.35;text-align:left}
+#menu button:hover{background:var(--surface)}
+#menu button:disabled{cursor:default;background:none;color:var(--sub)}
+#menu small{display:block;font-size:var(--t1);color:var(--sub)}
+#menu svg{flex:none}
 #shade{position:fixed;inset:0;z-index:2}
 @media(max-width:560px){
   #shade{background:rgb(0 0 0/.4);z-index:4}
   #menu,#menu.down{position:fixed;inset:auto 0 0 0;top:auto;bottom:0;width:100%;max-height:85dvh;border-width:1px 0 0;border-radius:var(--r3) var(--r3) 0 0;padding:var(--s4) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom));z-index:5}
-  .fam{padding:var(--s2) var(--s1)}
+  #menu button{min-height:var(--tap)}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.spin{animation-duration:3s}}
 </style>
@@ -129,11 +126,11 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
   <form id="f">
     <textarea id="q" rows="1" maxlength="500" aria-label="질문" placeholder="물어보든가"></textarea>
     <div class="bar">
-      <button id="model" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu"><span id="modelName"></span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+      <button id="model" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu"><span id="modelName"></span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
       <button id="send" aria-label="보내기"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path id="ic" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 16V4M5 9l5-5 5 5"/></svg></button>
     </div>
     <div id="shade" hidden></div>
-    <div id="menu" role="dialog" aria-label="모델 고르기" hidden></div>
+    <div id="menu" role="menu" aria-label="모델 선택" hidden></div>
   </form>
   <p id="note" role="status"></p>
 </div></footer>
@@ -145,6 +142,8 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
    say  = 그 버전에만 붙는 규칙
    정답은 answers:true 인 계열(Uni, Gol)만 말해요. */
 const M1={m:"gemma3:1b",gb:.82}, M2={m:"gemma4:e2b-it-qat",gb:4.34}, M3={m:"gemma4:e4b-it-qat",gb:6.15}, M4={m:"gemma4:12b-it-qat",gb:7.15};
+/* 화면에 보이는 이름, 만든 사람, 처음 골라져 있는 모델 */
+const MAKER="대충AI 주인", nameOf=(id,v)=>`대충-${v} ${id}`, BASIC=["delta","4.5"];
 const HIDE="정답, 숫자 답, 이름, 뜻, 번역은 '생각'에도 '답'에도 절대 말하지 마. '~라고 해', '~겠지'처럼 슬쩍 알려주는 것도 안 돼.";
 const FAMILIES=[
  {id:"box",rank:"최하위",miss:["졸려","싫은데","하암"],desc:"거의 안 들음",on:M1,len:40,out:70,
@@ -174,8 +173,8 @@ const FAMILIES=[
 ];
 function prompt(f,v,turns,q){
   const o=f.v[v], pair=([u,t,a])=>[{role:"user",content:u},{role:"assistant",content:`생각: ${t}\n답: ${a}`}];
-  return [{role:"system",content:`너의 이름은 '${f.id} ${v}'이고, 대충AI의 ${f.rank} 모델이야. ${f.rule}\n모델 등급은 낮은 것부터 box, wish, delta, romeo, Uni, Gol이고 같은 이름이면 숫자가 클수록 좋아. 누구냐, 무슨 모델이냐고 물으면 '${f.id} ${v}'라고 해.${f.on===M3||f.on===M4?" 바탕이 된 기술이나 만든 회사를 콕 집어 물을 때만 구글 Gemma로 만들었다고 해.":""}\n${o.say}\n반말만 써. 욕, 비하, 이모지, 존댓말 금지. '아까 말했잖아'처럼 없던 대화를 지어내지 마.\n반드시 아래 두 줄로만 써.\n생각: (속으로 하는 생각)\n답: (상대에게 하는 말)`},
-    ...[["너 누구야","이름을 묻네.",`${f.id} ${v}`+(f.id==="box"?"":`. 여기서 ${f.rank}${f.rank==="중간"?"이야":"야"}`)],...f.shots.slice(0,o.ex)].filter(s=>s[0]!==q).flatMap(pair), ...(o.mem?turns.slice(-o.mem):[]).flatMap(pair), {role:"user",content:q}];
+  return [{role:"system",content:`너의 이름은 '${nameOf(f.id,v)}'이고, 대충AI의 ${f.rank} 모델이야. ${f.rule}\n모델 등급은 낮은 것부터 box, wish, delta, romeo, Uni, Gol이고 같은 이름이면 숫자가 클수록 좋아. 누가 이름이나 모델을 물으면 네 이름만 말해. 너를 만든 사람은 ${MAKER}이야.\n${o.say}\n반말만 써. 욕, 비하, 이모지, 존댓말 금지. '아까 말했잖아'처럼 없던 대화를 지어내지 마.\n반드시 아래 두 줄로만 써.\n생각: (속으로 하는 생각)\n답: (상대에게 하는 말)`},
+    ...[["너 누구야","이름을 묻네.",`${nameOf(f.id,v)}`+(f.id==="box"?"":`. 여기서 ${f.rank}${f.rank==="중간"?"이야":"야"}`)],...f.shots.slice(0,o.ex)].filter(s=>s[0]!==q).flatMap(pair), ...(o.mem?turns.slice(-o.mem):[]).flatMap(pair), {role:"user",content:q}];
 }
 const options=(f,v)=>({num_ctx:4096,num_predict:f.out,temperature:f.v[v].temp,top_p:.95});
 const clean=s=>s.replace(/\p{Extended_Pictographic}|\uFE0F|\u200D|\*/gu,"").replace(/\s+/g," ").replace(/^["'“”\s]+|["'“”\s]+$/g,"");
@@ -184,6 +183,18 @@ function split(raw){
   const s=raw.replace(/^\s*(생각\s*[:：])?\s*/,""), i=s.search(/(^|\n)\s*답\s*[:：]/);
   if(i<0)return {think:clean(s.replace(/\n\s*답?\s*$/,"")),answer:""};
   return {think:clean(s.slice(0,i)),answer:clean(s.slice(i).replace(/^\s*답\s*[:：]/,"").split(/\n\s*(생각|답)\s*[:：]/)[0])};
+}
+/* 이 AI를 누가 만들었냐고 물으면 꼭 MAKER가 만들었다고 답해요. '구글은 누가 만들었어' 같은 질문은 그대로 둬요 */
+const BRAND="젬마|gemma|구글|google|딥 ?마인드|deepmind|open ?ai|오픈 ?ai|(?:chat|챗) ?gpt|gpt|지피티|클로드|claude", OTHER=new RegExp(BRAND,"i");
+const SELF=/너|넌|널|니가|네가|네 |니 |당신|대충|이 ?ai/i;
+const MADE=/누가 .{0,6}(만들|만든|개발)|(만든|만들어준|개발한) ?(사람|이|곳|회사|데|건|게|거)|(어느|무슨|어떤) 회사|어디서 (만들|만든)|(무슨|어떤) 기술/, BARE=/^\s*(누가 (만들|개발)|만든 ?(사람|이|곳|회사)|개발자|제작자)/;
+const NAMED=new RegExp("("+BRAND+")\\s*(이|가|로|에서|꺼|거)?\\s*(지|야|냐|니|임|맞|아니|아냐|만든|만들|개발|기반|모델|\\?|$)","i");
+function own(q,p){
+  const self=SELF.test(q), made=BARE.test(q)||self&&(MADE.test(q)||NAMED.test(q)); if(!self&&!made||!p.answer&&!p.think)return p;
+  const line=MAKER+"이 만들었어"+(NAMED.test(q)?". 나머지는 비밀이야":""), good=!NAMED.test(q)&&p.answer.includes(MAKER)&&!/물어|몰라|비밀/.test(p.answer)&&!OTHER.test(p.answer);
+  const odd=/[^\u0000-\u024f\u2000-\u206f\u3000-\u303f\u3130-\u318f\uac00-\ud7a3]/;
+  if(made)return {think:OTHER.test(p.think)||odd.test(p.think)?"내 얘기를 묻네.":p.think,answer:p.answer&&!good?line:p.answer.replace(/라고 해\.?$/,"야")};
+  return {think:p.think,answer:/이름|누구|모델|정체/.test(q)?p.answer.replace(/라고 해\.?$/,"야"):p.answer};
 }
 /* 정답을 숨기는 계열은 정답을 몰래 따로 물어보고, 답변에 들어 있으면 버려요 */
 const keyPrompt=q=>[{role:"system",content:"질문의 정답을 한 단어로만 써. 여러 표기가 있으면 쉼표로 모두 써(숫자, 한글, 영어). 정해진 정답이 없으면 '없음'."},
@@ -209,7 +220,7 @@ const SHARE="https://desktop-uke3d4k.tail3f844f.ts.net", LOCAL="http://127.0.0.1
 const $=id=>document.getElementById(id), talk=$("talk"), log=$("log"), sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const fam=id=>FAMILIES.find(f=>f.id===id);
-let [fid,ver]=(store.get("daechung-model")||"").split(" "); if(!fam(fid)?.v[ver]){fid="delta";ver="4.5"}
+let [fid,ver]=(store.get("daechung-model")||"").split(" "), basic=!fam(fid)?.v[ver]; if(basic)[fid,ver]=BASIC;
 let base="", view="", have=[], turns=[], chatId=0, busy=null, pulling=null, awake="", timer, checking=false;
 let mine=!!(store.get("daechung-mine")||store.get("daechung-level"));
 const cur=()=>fam(fid), has=f=>have.includes(f.on.m), remote=()=>base===SHARE, ready=()=>view==="on"&&has(cur());
@@ -241,7 +252,7 @@ function show(v){
 /* ---------- 채팅바 ---------- */
 const ARROW="M10 16V4M5 9l5-5 5 5", SQUARE="M6 6h8v8H6z";
 function paint(){
-  $("modelName").textContent=fid+" "+ver;
+  $("modelName").textContent=nameOf(fid,ver);
   $("ic").setAttribute("d",busy?SQUARE:ARROW); $("ic").setAttribute("fill",busy?"currentColor":"none");
   $("send").setAttribute("aria-label",busy?"멈추기":"보내기");
   $("send").disabled=!busy&&!(ready()&&$("q").value.trim());
@@ -259,29 +270,31 @@ function need(err){
 }
 function grow(){const q=$("q"); q.style.height="44px"; q.style.height=Math.min(q.scrollHeight,168)+"px"}
 /* ---------- 모델 고르기 ---------- */
+const LIST=FAMILIES.flatMap((f,i)=>Object.keys(f.v).map(v=>[f,v,i])).sort((a,b)=>b[1]-a[1]||b[2]-a[2]);
+function item(name,small,on,act){
+  const b=el("button"), n=el("span","",name); b.type="button"; b.setAttribute("role","menuitemradio"); b.setAttribute("aria-checked",on); b.onclick=act;
+  if(small)n.append(el("small","",small)); b.append(n);
+  if(on)b.insertAdjacentHTML("beforeend",'<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg>');
+  return b;
+}
 function menu(open){
   $("menu").hidden=$("shade").hidden=!open; $("model").setAttribute("aria-expanded",open);
   if(!open)return;
-  $("menu").replaceChildren(...FAMILIES.map(f=>{
-    const row=el("div","fam"), n=el("div","name"), g=el("div","vers"), ok=view!=="on"||has(f);
-    n.append(el("b","",f.id),el("small","",ok?f.desc:remote()?"준비 안 됨":f.on.gb.toFixed(1)+"GB 받기"));
-    g.setAttribute("role","radiogroup"); g.setAttribute("aria-label",f.id+", "+f.desc);
-    for(const v in f.v){const b=el("button","",v), on=f.id===fid&&v===ver; b.type="button"; b.setAttribute("role","radio"); b.setAttribute("aria-checked",on); b.setAttribute("aria-label",f.id+" "+v); b.disabled=!ok&&remote(); b.onclick=()=>pick(f.id,v); g.append(b)}
-    if(!ok&&remote())row.classList.add("none"); row.append(n,g); return row}));
+  $("menu").replaceChildren(el("div","head","모델 선택"),item("기본","추천 모델",basic,()=>pick()),...LIST.map(([f,v])=>{
+    const ok=view!=="on"||has(f), b=item(nameOf(f.id,v),ok?"":remote()?"준비 안 됨":f.on.gb.toFixed(1)+"GB 받기",!basic&&f.id===fid&&v===ver,()=>pick(f.id,v));
+    b.title=f.desc; b.disabled=!ok&&remote(); return b}));
   const r=$("f").getBoundingClientRect(); $("menu").classList.toggle("down",r.top<400&&innerHeight-r.bottom>r.top);
-  ($("menu").querySelector("[aria-checked=true]")||$("menu").querySelector("button")).focus();
+  const on=$("menu").querySelector("[aria-checked=true]")||$("menu").querySelector("button"); on.focus({preventScroll:true}); if(!basic)on.scrollIntoView({block:"center"}); else $("menu").scrollTop=0;
 }
 function pick(f,v){
-  fid=f; ver=v; store.set("daechung-model",f+" "+v); menu(false); paint(); $("q").focus();
+  basic=!f; [fid,ver]=basic?BASIC:[f,v]; store.set("daechung-model",basic?"":f+" "+v); menu(false); paint(); $("q").focus();
   if(!remote()&&ready()&&!busy&&awake!==cur().on.m)warm(cur());
 }
 /* 내 컴퓨터에서 쓸 때는 고르자마자 미리 깨워 둬요 */
 async function warm(f){try{const r=await api("/api/chat",{model:f.on.m,messages:[],keep_alive:"30m",options:{num_ctx:4096}},AbortSignal.timeout(180000)); if(r.ok){await r.text(); awake=f.on.m}}catch{}}
 $("menu").onkeydown=e=>{
-  const all=[...$("menu").querySelectorAll("button:not(:disabled)")], i=all.indexOf(document.activeElement), row=document.activeElement.closest(".fam");
-  let to; if(e.key==="ArrowRight")to=all[i+1]; if(e.key==="ArrowLeft")to=all[i-1];
-  if(e.key==="ArrowDown"||e.key==="ArrowUp"){const rows=[...$("menu").children].filter(r=>r.querySelector("button:not(:disabled)")), k=[...row.querySelectorAll("button")].indexOf(document.activeElement), n=rows[rows.indexOf(row)+(e.key==="ArrowDown"?1:-1)]; if(n){const b=n.querySelectorAll("button"); to=b[Math.min(k,b.length-1)]}}
-  if(to){e.preventDefault(); to.focus()} if(/^Arrow/.test(e.key))e.preventDefault();
+  const all=[...$("menu").querySelectorAll("button:not(:disabled)")], i=all.indexOf(document.activeElement);
+  const to={ArrowDown:all[i+1],ArrowUp:all[i-1],Home:all[0],End:all.at(-1)}; if(e.key in to){e.preventDefault(); to[e.key]?.focus()}
 };
 $("model").onclick=()=>menu($("menu").hidden); $("shade").onclick=()=>menu(false);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("menu").hidden){menu(false);$("model").focus()}});
@@ -316,12 +329,12 @@ async function chat(m,messages,opt,signal,on){
 const any=a=>a[Math.floor(Math.random()*a.length)], cut=(s,n)=>s.length>n?s.slice(0,n-2).trim()+"..":s;
 async function answer(f,v,past,q,signal,live){
   const ms=prompt(f,v,past,q), opt=options(f,v);
-  if(f.answers){const p=split(await chat(f.on.m,ms,opt,signal,raw=>live(split(raw)))); return {think:p.think,answer:cut(p.answer||p.think,f.len*2)}}
+  if(f.answers){const p=own(q,split(await chat(f.on.m,ms,opt,signal,raw=>live(own(q,split(raw)))))); return {think:p.think,answer:cut(p.answer||p.think,f.len*2)}}
   /* 정답을 숨기는 계열: 다 쓴 다음 정답이 들어 있는지 검사하고 보여줘요 */
   const km=f.on===M1&&have.includes(M2.m)?M2.m:f.on.m, keys=await chat(km,keyPrompt(q),{num_ctx:4096,num_predict:30,temperature:0},signal); live({});
   let think="";
   for(let i=0;i<3;i++){
-    const p=split(await chat(f.on.m,ms,opt,signal)); if(!leaks(p.think,keys,q))think=p.think;
+    const p=own(q,split(await chat(f.on.m,ms,opt,signal))); if(!leaks(p.think,keys,q))think=p.think;
     if(p.answer&&!leaks(p.answer,keys,q))return {think:think||"말해주긴 싫은데.",answer:cut(p.answer,f.len)};
   }
   return {think:think||"말해주긴 싫은데.",answer:any(f.miss)};
@@ -338,9 +351,9 @@ async function ask(q){
   const f=cur(), v=ver, id=chatId, stop=busy=new AbortController(); $("q").value=""; grow();
   talk.append(el("div","me",q)); const out=el("div","ai"); talk.append(out); show("on"); down();
   if(care){out.append(el("p","ans care",care)); return finish()}
-  const th=thinking(awake===f.on.m?"생각 중":`${f.id} 깨우는 중`), ans=el("p","ans"); out.append(th.box); down();
+  const th=thinking(awake===f.on.m?"생각 중":`${nameOf(f.id,v)} 깨우는 중`), ans=el("p","ans"); out.append(th.box); down();
   let opened=null; const signal=AbortSignal.any([stop.signal,AbortSignal.timeout(240000)]);
-  const open=()=>opened??=(async()=>{const s=await th.end(); const d=el("details"), m=el("summary"); m.innerHTML='<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 3l3 3-3 3"/></svg>'; m.append(`${f.id} ${v}, ${s.toFixed(1)}초 생각함`); d.append(m,el("p","",th.box.querySelector("p").textContent)); th.box.replaceWith(d); out.append(ans)})();
+  const open=()=>opened??=(async()=>{const s=await th.end(); const d=el("details"), m=el("summary"); m.innerHTML='<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 3l3 3-3 3"/></svg>'; m.append(`${nameOf(f.id,v)}, ${s.toFixed(1)}초 생각함`); d.append(m,el("p","",th.box.querySelector("p").textContent)); th.box.replaceWith(d); out.append(ans)})();
   try{
     let last=""; const r=await answer(f,v,turns.filter(t=>t[3]===f.id),q,signal,p=>{th.label("생각 중"); if(p.think)th.set(p.think); if(p.answer){last=p.answer; open().then(()=>{if(!stop.signal.aborted){ans.textContent=last; down()}})}});
     th.label("생각 중"); th.set(r.think); await open(); stop.signal.throwIfAborted(); ans.textContent=r.answer; if(id===chatId)turns.push([q,r.think,r.answer,f.id]);
